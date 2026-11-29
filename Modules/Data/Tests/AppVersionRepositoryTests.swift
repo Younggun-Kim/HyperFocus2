@@ -14,7 +14,7 @@ struct AppVersionRepositoryTests {
         let service = FakeAPIService(.json(json("NONE")))
         let repository = AppVersionRepository.live(service: service, currentVersion: { "1.2.3" })
 
-        _ = try await repository.checkUpdate().get()
+        _ = try await repository.fetchAppUpdate().get()
 
         let endpoint = try #require(service.endpoints.first as? AppVersionAPI.Check)
         #expect(endpoint.request == AppVersionCheckRequestDTO(currentVersion: "1.2.3"))
@@ -33,7 +33,7 @@ struct AppVersionRepositoryTests {
     func 업데이트_종류를_정책으로_바꾼다(updateType: String, policy: AppUpdate.Policy) async throws {
         let repository = AppVersionRepository.live(service: FakeAPIService(.json(json(updateType))), currentVersion: { "1.0.0" })
 
-        let update = try await repository.checkUpdate().get()
+        let update = try await repository.fetchAppUpdate().get()
 
         #expect(update.policy == policy)
     }
@@ -42,7 +42,7 @@ struct AppVersionRepositoryTests {
         let service = FakeAPIService(.json(json("REQUIRED", storeUrl: "https://apps.apple.com/app/id1")))
         let repository = AppVersionRepository.live(service: service, currentVersion: { "1.0.0" })
 
-        let update = try await repository.checkUpdate().get()
+        let update = try await repository.fetchAppUpdate().get()
 
         #expect(update == AppUpdate(policy: .required, storeURL: URL(string: "https://apps.apple.com/app/id1")))
     }
@@ -52,7 +52,7 @@ struct AppVersionRepositoryTests {
         let repository = AppVersionRepository.live(service: service, currentVersion: { nil })
 
         await #expect(throws: DomainError.unknown) {
-            try await repository.checkUpdate().get()
+            try await repository.fetchAppUpdate().get()
         }
         #expect(service.endpoints.isEmpty)
     }
@@ -64,7 +64,7 @@ struct AppVersionRepositoryTests {
         )
 
         await #expect(throws: DomainError.offline) {
-            try await repository.checkUpdate().get()
+            try await repository.fetchAppUpdate().get()
         }
     }
 }

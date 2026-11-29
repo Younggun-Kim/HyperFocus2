@@ -12,6 +12,16 @@ Entity, Repository 포트, UseCase를 두는 모듈. 공통 규칙은 루트 `CL
 - Entity는 `public struct` + `Sendable, Equatable, Identifiable` + 직접 쓴 `public init`. 계정마다 하나뿐인 값(예: `AppSetting`)은 `Identifiable`을 빼도 된다. 저장 방식(SwiftData, API)에 의존하는 타입을 넣지 않는다.
 - Repository 포트와 UseCase는 `@DependencyClient` struct로 만들고, 이름은 `XxxRepository` / `XxxUseCase`, 시그니처는 처음부터 `async`이고 `Result<_, DomainError>`를 돌려준다(던지지 않는다). `@DependencyClient`가 요구하는 기본값은 `{ .failure(.unknown) }`으로 둔다.
 - UseCase 이름은 데이터 출처(캐시, 서버)가 아니라 Feature가 원하는 일로 짓는다(`Observe`, `Update`, `Sync`).
+- Repository 메서드 이름은 하는 일의 종류에 따라 정한다. 대상 명사는 Repository 이름과 겹쳐도 붙인다. UseCase 이름에서 대상만 따라가면 메서드를 찾을 수 있게 하기 위해서다(`FetchClaimableSessionsUseCase` → `fetchClaimableSessions`).
+
+  | 종류 | 형식 | 예 |
+  | --- | --- | --- |
+  | 한 번 읽기 | `fetch` + 대상 | `fetchProfile`, `fetchCurrentSession` |
+  | 구독(`AsyncStream`) | `observe` + 대상 | `observeSetting` |
+  | 상태를 바꾸는 일 | 도메인 동사 + 대상 | `startSession`, `claimSession`, `updateSetting`, `sendFeedback` |
+  | 기기 안에서 바로 답하는 Bool | `has` / `is` + 대상 | `hasToken` |
+
+  상태를 바꾸는 일에는 `create`, `post`처럼 통신 방식을 드러내는 동사를 쓰지 않는다.
 - 모든 Repository 앞에는 UseCase를 둔다. 단순 위임이어도 만든다(Feature의 진입점을 UseCase로 통일).
 - **UseCase 선언과 `liveValue`는 같은 파일에 둔다.** Feature가 선언을 참조할 때 구현도 함께 링크되게 하기 위해서다. Repository의 `liveValue`는 여기 두지 않는다(Data에 둔다).
 - 비즈니스 규칙과 여러 Repository 조합은 UseCase `liveValue`에 둔다. 여러 Feature가 함께 쓰는 순수 계산은 Entity extension이나 순수 함수로 둔다.

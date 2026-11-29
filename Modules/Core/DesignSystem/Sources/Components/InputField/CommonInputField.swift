@@ -9,6 +9,9 @@ import SwiftUI
 
 public struct CommonInputField: View {
     @Binding private var text: String
+    /// TextField가 고치는 글. 바인딩이 입력을 고치거나 받지 않으면 바인딩 값으로 되돌린다.
+    /// TextField를 바인딩에 바로 묶으면 값이 그대로일 때 다시 그려지지 않아 받지 않은 글이 남는다.
+    @State private var draft: String
     private let placeholder: String
     private let style: CommonInputFieldStyle
     private let onAdd: () -> Void
@@ -20,6 +23,7 @@ public struct CommonInputField: View {
         onAdd: @escaping () -> Void
     ) {
         self._text = text
+        self._draft = State(initialValue: text.wrappedValue)
         self.placeholder = placeholder
         self.style = style
         self.onAdd = onAdd
@@ -34,6 +38,22 @@ public struct CommonInputField: View {
         .padding(.vertical, 13)
         .frame(height: style.height, alignment: style == .singleLine ? .center : .top)
         .background { style.background }
+        .onChange(of: draft) { _, newValue in
+            commit(newValue)
+        }
+        .onChange(of: text) { _, newValue in
+            if draft != newValue {
+                draft = newValue
+            }
+        }
+    }
+
+    /// 바인딩에 넘긴 뒤 바인딩이 실제로 가진 값과 다르면 그 값으로 맞춘다.
+    private func commit(_ newValue: String) {
+        guard newValue != text else { return }
+        text = newValue
+        guard text != newValue else { return }
+        draft = text
     }
 
     @ViewBuilder
@@ -42,7 +62,7 @@ public struct CommonInputField: View {
         case .singleLine:
             TextField(
                 "",
-                text: $text,
+                text: $draft,
                 prompt: Text(placeholder).foregroundStyle(style.placeholderColor)
             )
             .modifier(InputTextModifier(fontSize: style.textFontSize))
@@ -50,14 +70,14 @@ public struct CommonInputField: View {
         case .multiLine:
             // TextField의 prompt는 한 줄로만 그려져서 여러 줄 안내 문구는 직접 겹쳐 그린다.
             ZStack(alignment: .topLeading) {
-                if text.isEmpty {
+                if draft.isEmpty {
                     Text(placeholder)
                         .font(.system(size: 17))
                         .tracking(-0.08)
                         .foregroundStyle(style.placeholderColor)
                         .allowsHitTesting(false)
                 }
-                TextField("", text: $text, axis: .vertical)
+                TextField("", text: $draft, axis: .vertical)
                     .lineLimit(1...3)
                     .modifier(InputTextModifier(fontSize: style.textFontSize))
             }

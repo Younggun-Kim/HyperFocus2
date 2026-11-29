@@ -160,6 +160,10 @@ struct RootFeature {
                 // 토큰이 지워졌으니 익명 계정을 다시 받는다.
                 return ensureSignedIn()
 
+            case .timer(.delegate(.sessionStarted)):
+                // 집중 화면이 아직 없다. 생기면 여기서 옮긴다.
+                return .none
+
             case .splash, .timer, .log, .logPath, .alert:
                 return .none
             }

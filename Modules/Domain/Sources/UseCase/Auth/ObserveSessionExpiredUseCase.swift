@@ -22,7 +22,7 @@ extension ObserveSessionExpiredUseCase: DependencyKey {
         execute: {
             @Dependency(\.authRepository) var authRepository
 
-            return authRepository.sessionExpired()
+            return authRepository.observeSessionExpired()
         }
     )
     public static let testValue = Self()

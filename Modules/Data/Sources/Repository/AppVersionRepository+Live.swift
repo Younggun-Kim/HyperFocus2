@@ -17,7 +17,7 @@ extension AppVersionRepository: @retroactive DependencyKey {
         currentVersion: @escaping @Sendable () -> String?
     ) -> Self {
         Self(
-            checkUpdate: {
+            fetchAppUpdate: {
                 guard let version = currentVersion() else {
                     Logger.data.error("버전 체크 실패: 설치된 버전을 읽지 못했다")
                     return .failure(.unknown)

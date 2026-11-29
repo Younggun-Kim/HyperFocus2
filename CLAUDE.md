@@ -73,6 +73,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 ## 코드 작성
 
 - 경계는 `@DependencyClient` struct, 이름은 `XxxRepository` / `XxxUseCase`, 시그니처는 처음부터 `async`, 반환은 `Result<_, DomainError>`. 앱 전역 이벤트와 구독하는 값만 `AsyncStream`을 돌려준다(`Modules/Domain/CLAUDE.md`).
+- Repository 메서드는 `fetch`(읽기) / `observe`(구독) / 도메인 동사(상태 변경) 뒤에 대상 명사를 붙인다(`fetchCurrentSession`, `claimSession`). 자세한 표는 `Modules/Domain/CLAUDE.md`.
 - 환경별 값은 xcconfig → 빌드 설정 → Info.plist로 흘려보낸다(`App/CLAUDE.md`). API 주소는 `API_BASE_URL`.
 - 로깅은 `os.Logger`. subsystem은 번들 ID, category는 모듈 이름. 사용자 데이터와 토큰은 `privacy: .private`(기본값).
 - 유닛 테스트는 Swift Testing, UI 테스트는 XCTest. 계층별 필수 테스트는 디렉터리별 `CLAUDE.md`에 있다.

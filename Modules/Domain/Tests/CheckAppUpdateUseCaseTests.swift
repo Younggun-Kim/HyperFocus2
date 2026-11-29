@@ -6,7 +6,7 @@ import Testing
 struct CheckAppUpdateUseCaseTests {
     @Test func 저장소의_업데이트_정책을_돌려준다() async throws {
         let update = try await withDependencies {
-            $0.appVersionRepository.checkUpdate = { .success(AppUpdate(policy: .required)) }
+            $0.appVersionRepository.fetchAppUpdate = { .success(AppUpdate(policy: .required)) }
         } operation: {
             try await CheckAppUpdateUseCase.liveValue.execute().get()
         }
@@ -17,7 +17,7 @@ struct CheckAppUpdateUseCaseTests {
     @Test func 저장소의_Domain_에러를_그대로_돌려준다() async {
         await #expect(throws: DomainError.offline) {
             try await withDependencies {
-                $0.appVersionRepository.checkUpdate = { .failure(.offline) }
+                $0.appVersionRepository.fetchAppUpdate = { .failure(.offline) }
             } operation: {
                 try await CheckAppUpdateUseCase.liveValue.execute().get()
             }

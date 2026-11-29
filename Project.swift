@@ -88,6 +88,8 @@ let project = Project(
     + Target.feature(
         name: "FocusTimer",
         dependencies: [
+            .target(name: "BaseFeature"),
+            .target(name: "Domain"),
             .target(name: "Util"),
             .target(name: "DesignSystem"),
         ]
