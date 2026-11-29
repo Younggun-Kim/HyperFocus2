@@ -25,7 +25,7 @@ public struct FocusHomeView: View {
                 SessionPreview(seconds: store.selectedDuration?.seconds)
                 Spacer()
                 goalField
-                    .padding(.bottom, 16)
+                    .padding(.bottom, 10)
                 GoalSuggestionChips(
                     suggestions: store.suggestions?.goals,
                     selected: store.selectedGoal,
