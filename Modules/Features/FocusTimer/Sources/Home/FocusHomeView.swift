@@ -60,7 +60,7 @@ public struct FocusHomeView: View {
     private var goalField: some View {
         CommonInputField(
             text: goalBinding,
-            placeholder: "What will you get done?",
+            placeholder: "What will you get done?\n(Optional)",
             style: .multiLine,
             onAdd: start
         )
