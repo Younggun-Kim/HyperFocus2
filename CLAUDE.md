@@ -50,7 +50,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 - Feature의 진입점은 UseCase다. 모든 Repository 앞에는 UseCase를 둔다(단순 위임이어도).
 - 화면 이동은 부모 Reducer가 자식의 delegate 액션으로 처리한다.
 - **Repository를 추가하면 `DataModule.bootstrap()`에 반드시 등록한다.** 빠뜨려도 컴파일은 통과하고 런타임에 실패한다.
-- 서버와 맞추는 사용자 데이터는 **기기에 남긴 값을 기준**으로 둔다(로컬 우선). Repository가 기기에 먼저 쓰고 서버와 동기화하며, 보내지 못한 변경은 남겨 두었다가 다음 동기화에서 보낸다. Feature는 `ObserveXxxUseCase`로 값을 구독하고 출처를 알지 않는다. 언제 동기화할지는 App의 `RootFeature`가 정한다. 첫 사례는 기기 설정(`SettingRepository`)이다.
+- 서버와 맞추는 사용자 데이터는 **기기에 남긴 값을 기준**으로 둔다(로컬 우선). Repository가 기기에 먼저 쓰고 서버와 동기화하며, 보내지 못한 변경은 남겨 두었다가 다음 동기화에서 보낸다. Feature는 `ObserveXxxUseCase`로 값을 구독하고 출처를 알지 않는다. 언제 동기화할지는 App의 `RootFeature`가 정한다. 사례는 기기 설정(`SettingRepository`)과 집중 세션 완료(`FocusSessionRepository.completeSession`)다.
 - 에러는 계층을 넘을 때마다 받는 쪽의 언어로 바꾼다: `APIError`(CoreNetwork) → Domain 에러(Data에서 변환, 원본 로깅) → 화면 상태와 사용자 문구(Feature). 계층 사이에서는 던지지 않고 `Result`로 돌려준다(CoreNetwork는 `Result<_, APIError>`, Repository·UseCase 포트는 `Result<_, DomainError>`). 세션 만료는 앱 전역 이벤트로 App의 `RootFeature`가 처리한다.
 
 | 로직 | 위치 |

@@ -39,6 +39,8 @@ public struct FocusHomeFeature {
     }
 
     public enum Action {
+        /// 시작한 세션이 끝났다. 집중 화면이 알린 끝난 방법을 부모가 그대로 넘긴다.
+        case sessionEnded(FocusSessionDetailFeature.Action.Delegate)
         case view(ViewAction)
         case effect(EffectAction)
         case delegate(Delegate)
@@ -78,6 +80,7 @@ public struct FocusHomeFeature {
         static let goalTooLong = "Goal can be up to \(FocusSessionStart.maxGoalLength) characters."
         static let noDurationSelected = "Please select a focus time."
         static let claimSaved = "Saved to your log."
+        static let savedOnDevice = "Saved on this device. We'll sync it when you're back online."
         static let alreadyStarted = "Your focus session has already started."
     }
 
@@ -96,6 +99,21 @@ public struct FocusHomeFeature {
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
+            case let .sessionEnded(end):
+                state.startedSession = nil
+                switch end {
+                case let .completed(outcome):
+                    state.goal = ""
+                    state.selectedGoal = nil
+                    if outcome == .savedOnDevice {
+                        state.toast = Message.savedOnDevice
+                    }
+                case .abandoned:
+                    // 같은 목표로 다시 시작할 수 있게 적은 것을 남겨 둔다.
+                    break
+                }
+                return .none
+
             case .view(let action):
                 return viewAction(&state, action)
 
