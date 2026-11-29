@@ -149,10 +149,11 @@ public struct FocusHomeFeature {
         }
     }
 
-    private func changeGoal(_ state: inout State, to goal: String) {
-        guard goal.count <= FocusSessionStart.maxGoalLength else {
+    /// 최대 길이를 넘는 부분은 잘라 낸다. 붙여 넣은 긴 글도 앞부분은 남긴다.
+    private func changeGoal(_ state: inout State, to input: String) {
+        let goal = String(input.prefix(FocusSessionStart.maxGoalLength))
+        if goal != input {
             state.toast = Message.goalTooLong
-            return
         }
         state.goal = goal
         // 고른 추천과 글이 달라지면 더 이상 그 추천을 고른 것이 아니다.
