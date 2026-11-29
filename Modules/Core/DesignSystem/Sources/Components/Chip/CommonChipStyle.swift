@@ -58,7 +58,7 @@ struct CommonChipToggleStyle: ToggleStyle {
 
     private func foregroundColor(isOn: Bool) -> Color {
         if isOn || style == .default {
-            return DesignSystemAsset.Colors.blackFix.swiftUIColor
+            return DesignSystemAsset.Colors.whiteFix.swiftUIColor
         }
         return DesignSystemAsset.Colors.systemGray.swiftUIColor
     }
