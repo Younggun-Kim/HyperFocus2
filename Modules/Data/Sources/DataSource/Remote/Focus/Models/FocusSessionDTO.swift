@@ -21,6 +21,25 @@ struct AbandonSessionRequestDTO: Encodable, Sendable, Equatable {
     let actualDurationSeconds: Int
     /// 서버 값: `USER_ABANDONED` | `ZOMBIE_CLIENT`
     let endReason: String
+    /// 서버 값: `INTERNAL` | `EXTERNAL` | `NONE`. 사용자가 그만둔 것이 아니면 없다.
+    var failReason: String?
+}
+
+struct SessionProgressRequestDTO: Encodable, Sendable, Equatable {
+    let actualDurationSeconds: Int
+}
+
+struct CompleteSessionRequestDTO: Encodable, Sendable, Equatable {
+    let actualDurationSeconds: Int
+    /// 서버 값: `AUTO`(타이머가 다 됨) | `MANUAL`(사용자가 저장)
+    let completionType: String
+    /// 사용자가 저장을 골라 끝낸 세션만 이 API로 오므로 항상 `true`다.
+    let saveToLog: Bool
+}
+
+struct SessionFeedbackRequestDTO: Encodable, Sendable, Equatable {
+    /// 서버 값: `HYPERFOCUS` | `GOOD` | `DISTRACTED`
+    let satisfaction: String
 }
 
 extension FocusSessionDTO {
@@ -45,12 +64,49 @@ extension StartSessionRequestDTO {
     }
 }
 
+// API에 보내는 문자열. 저장 방식에 묶인 값이라 Domain이 아니라 여기 둔다.
+
 extension FocusSessionEndReason {
-    /// API에 보내는 문자열. 저장 방식에 묶인 값이라 Domain이 아니라 여기 둔다.
     var apiValue: String {
         switch self {
         case .userAbandoned: "USER_ABANDONED"
         case .staleCleanup: "ZOMBIE_CLIENT"
+        }
+    }
+
+    var failReasonAPIValue: String? {
+        switch self {
+        case let .userAbandoned(reason): reason.apiValue
+        case .staleCleanup: nil
+        }
+    }
+}
+
+extension FocusAbandonReason {
+    var apiValue: String {
+        switch self {
+        case .mindWandered: "INTERNAL"
+        case .interrupted: "EXTERNAL"
+        case .discarded: "NONE"
+        }
+    }
+}
+
+extension FocusSessionCompletion.Kind {
+    var apiValue: String {
+        switch self {
+        case .timerFinished: "AUTO"
+        case .savedEarly: "MANUAL"
+        }
+    }
+}
+
+extension FocusSatisfaction {
+    var apiValue: String {
+        switch self {
+        case .hyperfocus: "HYPERFOCUS"
+        case .good: "GOOD"
+        case .distracted: "DISTRACTED"
         }
     }
 }

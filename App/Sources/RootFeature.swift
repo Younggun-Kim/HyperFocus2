@@ -48,6 +48,8 @@ struct RootFeature {
         /// 서버가 권하거나 요구한 업데이트. 스플래시가 끝나면 알림으로 띄운다.
         var pendingUpdate: AppUpdate?
         @Presents var alert: AlertState<Alert>?
+        /// 진행 중인 집중 화면. 있는 동안 메인 위를 덮는다.
+        @Presents var focusSession: FocusSessionDetailFeature.State?
         /// 지금 로그인된 계정. 아직 불러오지 못했으면 nil이다.
         /// 설정 화면이 같은 참조를 받아, 여기서 바꾸면 그 화면에도 반영된다.
         @Shared var profile: Profile?
@@ -71,6 +73,7 @@ struct RootFeature {
         case log(SessionLogHomeFeature.Action)
         case logPath(StackActionOf<LogPath>)
         case alert(PresentationAction<Alert>)
+        case focusSession(PresentationAction<FocusSessionDetailFeature.Action>)
 
         /// 사용자와 시스템이 화면에 한 일.
         @CasePathable
@@ -98,6 +101,7 @@ struct RootFeature {
     @Dependency(\.observeSessionExpiredUseCase) var observeSessionExpiredUseCase
     @Dependency(\.checkAppUpdateUseCase) var checkAppUpdateUseCase
     @Dependency(\.syncSettingUseCase) var syncSettingUseCase
+    @Dependency(\.syncFocusCompletionsUseCase) var syncFocusCompletionsUseCase
     @Dependency(\.openURL) var openURL
 
     /// 서버가 스토어 주소를 주지 않았을 때 여는 App Store 페이지. 환경과 상관없이 같다.
@@ -160,16 +164,26 @@ struct RootFeature {
                 // 토큰이 지워졌으니 익명 계정을 다시 받는다.
                 return ensureSignedIn()
 
-            case .timer(.delegate(.sessionStarted)):
-                // 집중 화면이 아직 없다. 생기면 여기서 옮긴다.
+            case let .timer(.delegate(.sessionStarted(session))):
+                state.focusSession = FocusSessionDetailFeature.State(session: session)
                 return .none
 
-            case .splash, .timer, .log, .logPath, .alert:
+            case let .focusSession(.presented(.delegate(end))):
+                state.focusSession = nil
+                // 서버에 남았으면 방금 남긴 기록을 볼 수 있게 기록 탭으로 옮긴다.
+                // 기기에만 남았으면 기록 탭에는 아직 없으므로 타이머 탭에 둔다.
+                if end == .completed(.recorded) {
+                    state.selectedTab = .log
+                }
+                return .send(.timer(.sessionEnded(end)))
+
+            case .splash, .timer, .log, .logPath, .alert, .focusSession:
                 return .none
             }
         }
         .forEach(\.logPath, action: \.logPath)
         .ifLet(\.$alert, action: \.alert)
+        .ifLet(\.$focusSession, action: \.focusSession) { FocusSessionDetailFeature() }
     }
 
     // MARK: - View
@@ -190,9 +204,9 @@ struct RootFeature {
                 state.needsSignInRetry = false
                 return ensureSignedIn()
             }
-            // 다른 기기에서 바꾼 값을 받고, 오프라인에서 바꾼 값을 보낸다.
+            // 다른 기기에서 바꾼 값을 받고, 오프라인에서 바꾼 값과 끝낸 세션을 보낸다.
             guard let profile = state.profile else { return .none }
-            return syncSetting(profile)
+            return .merge(syncSetting(profile), syncFocusCompletions())
 
         case let .tabSelected(tab):
             state.selectedTab = tab
@@ -254,8 +268,16 @@ struct RootFeature {
         .merge(
             // 기록 탭을 처음 열 때 빈 화면이 보이지 않게 미리 받아 둔다.
             .send(.log(.prefetch)),
-            syncSetting(profile)
+            syncSetting(profile),
+            syncFocusCompletions()
         )
+    }
+
+    /// 결과는 기다리지 않는다. 보내지 못한 것은 기기에 남아 다음 활성화 때 다시 보낸다.
+    private func syncFocusCompletions() -> Effect<Action> {
+        .run { _ in
+            _ = await syncFocusCompletionsUseCase.execute()
+        }
     }
 
     /// 결과는 기다리지 않는다. 맞춘 값은 설정을 구독하는 화면에 전달되고, 실패하면 다음 활성화 때 다시 맞춘다.

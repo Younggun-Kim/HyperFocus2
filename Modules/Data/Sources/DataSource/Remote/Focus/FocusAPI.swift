@@ -53,6 +53,62 @@ enum FocusAPI {
         var body: (any Encodable & Sendable)? { request }
     }
 
+    /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
+    struct Pause: APIEndpoint, Equatable {
+        typealias Response = EmptyResponse
+
+        let sessionID: String
+
+        var path: String { "\(FocusAPI.path)/\(sessionID)/pause" }
+        var method: HTTPMethod { .post }
+    }
+
+    /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
+    struct Resume: APIEndpoint, Equatable {
+        typealias Response = EmptyResponse
+
+        let sessionID: String
+
+        var path: String { "\(FocusAPI.path)/\(sessionID)/resume" }
+        var method: HTTPMethod { .post }
+    }
+
+    /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
+    struct RecordProgress: APIEndpoint, Equatable {
+        typealias Response = EmptyResponse
+
+        let sessionID: String
+        let request: SessionProgressRequestDTO
+
+        var path: String { "\(FocusAPI.path)/\(sessionID)/progress" }
+        var method: HTTPMethod { .post }
+        var body: (any Encodable & Sendable)? { request }
+    }
+
+    /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
+    struct Complete: APIEndpoint, Equatable {
+        typealias Response = EmptyResponse
+
+        let sessionID: String
+        let request: CompleteSessionRequestDTO
+
+        var path: String { "\(FocusAPI.path)/\(sessionID)/complete" }
+        var method: HTTPMethod { .post }
+        var body: (any Encodable & Sendable)? { request }
+    }
+
+    /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
+    struct Rate: APIEndpoint, Equatable {
+        typealias Response = EmptyResponse
+
+        let sessionID: String
+        let request: SessionFeedbackRequestDTO
+
+        var path: String { "\(FocusAPI.path)/\(sessionID)/feedback" }
+        var method: HTTPMethod { .post }
+        var body: (any Encodable & Sendable)? { request }
+    }
+
     struct FetchClaimable: APIEndpoint, Equatable {
         typealias Response = [FocusSessionDTO]
 

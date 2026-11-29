@@ -195,6 +195,42 @@ struct FocusHomeFeatureTests {
         #expect(received.value == FocusSessionStart(goal: "Reading", targetDurationSeconds: 300))
     }
 
+    @Test func 세션을_기록에_남기고_끝내면_다시_시작할_수_있고_목표를_비운다() async {
+        var state = loadedState
+        state.startedSession = Fixture.session
+        state.goal = "Reading"
+        state.selectedGoal = Fixture.reading
+        let store = makeStore(initialState: state)
+
+        await store.send(.sessionEnded(.completed(.recorded))) {
+            $0.startedSession = nil
+            $0.goal = ""
+            $0.selectedGoal = nil
+        }
+    }
+
+    @Test func 세션이_기기에만_남았으면_나중에_보낸다고_알린다() async {
+        var state = loadedState
+        state.startedSession = Fixture.session
+        let store = makeStore(initialState: state)
+
+        await store.send(.sessionEnded(.completed(.savedOnDevice))) {
+            $0.startedSession = nil
+            $0.toast = "Saved on this device. We'll sync it when you're back online."
+        }
+    }
+
+    @Test func 세션을_그만두면_다시_시작할_수_있고_목표는_남긴다() async {
+        var state = loadedState
+        state.startedSession = Fixture.session
+        state.goal = "Reading"
+        let store = makeStore(initialState: state)
+
+        await store.send(.sessionEnded(.abandoned)) {
+            $0.startedSession = nil
+        }
+    }
+
     @Test func 시작_응답을_기다리는_동안_다시_눌러도_보내지_않는다() async {
         var state = loadedState
         state.isStarting = true

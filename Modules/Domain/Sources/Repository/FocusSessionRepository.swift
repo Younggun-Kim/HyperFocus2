@@ -15,6 +15,27 @@ public struct FocusSessionRepository: Sendable {
             _ session: FocusSession,
             _ reason: FocusSessionEndReason
         ) async -> Result<Void, DomainError> = { _, _ in .failure(.unknown) }
+    public var pauseSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<Void, DomainError> = { _ in
+        .failure(.unknown)
+    }
+    public var resumeSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<Void, DomainError> = { _ in
+        .failure(.unknown)
+    }
+    /// 지금까지 집중한 시간(초)을 남긴다. 끝을 보고하지 못해도 이 값은 서버에 남는다.
+    public var recordProgress:
+        @Sendable (
+            _ sessionID: FocusSession.ID,
+            _ actualDurationSeconds: Int
+        ) async -> Result<Void, DomainError> = { _, _ in .failure(.unknown) }
+    /// 세션을 기록에 남기며 끝낸다. 기기에 먼저 남기고 서버에 보낸다.
+    /// 서버에 닿지 못하면 `savedOnDevice`를 돌려주고, 서버가 거절했을 때만 실패한다.
+    public var completeSession:
+        @Sendable (
+            _ sessionID: FocusSession.ID,
+            _ completion: FocusSessionCompletion
+        ) async -> Result<FocusCompletionOutcome, DomainError> = { _, _ in .failure(.unknown) }
+    /// 기기에 남은 세션 완료를 서버에 보낸다. 보내지 못한 것이 남으면 그 에러를 돌려준다.
+    public var syncPendingCompletions: @Sendable () async -> Result<Void, DomainError> = { .failure(.unknown) }
     /// 끝을 보고하지 못해 기록에 남지 않은 지난 세션들
     public var fetchClaimableSessions: @Sendable () async -> Result<[FocusSession], DomainError> = {
         .failure(.unknown)

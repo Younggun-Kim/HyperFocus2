@@ -1,0 +1,62 @@
+import Dependencies
+import Domain
+import Testing
+
+/// 멈춤, 다시 시작, 진행 기록 UseCase는 지금 Repository에 위임만 한다. 위임이 끊기지 않았는지 확인한다.
+struct FocusSessionProgressUseCaseTests {
+    @Test func 멈춤은_세션_ID를_저장소에_넘긴다() async throws {
+        let received = LockIsolated<String?>(nil)
+
+        try await withDependencies {
+            $0.focusSessionRepository.pauseSession = { id in
+                received.setValue(id)
+                return .success(())
+            }
+        } operation: {
+            try await PauseFocusSessionUseCase.liveValue.execute("session-1").get()
+        }
+
+        #expect(received.value == "session-1")
+    }
+
+    @Test func 다시_시작은_세션_ID를_저장소에_넘긴다() async throws {
+        let received = LockIsolated<String?>(nil)
+
+        try await withDependencies {
+            $0.focusSessionRepository.resumeSession = { id in
+                received.setValue(id)
+                return .success(())
+            }
+        } operation: {
+            try await ResumeFocusSessionUseCase.liveValue.execute("session-1").get()
+        }
+
+        #expect(received.value == "session-1")
+    }
+
+    @Test func 진행_기록은_세션_ID와_집중한_시간을_저장소에_넘긴다() async throws {
+        let received = LockIsolated<(String, Int)?>(nil)
+
+        try await withDependencies {
+            $0.focusSessionRepository.recordProgress = { id, seconds in
+                received.setValue((id, seconds))
+                return .success(())
+            }
+        } operation: {
+            try await RecordFocusProgressUseCase.liveValue.execute("session-1", 95).get()
+        }
+
+        #expect(received.value?.0 == "session-1")
+        #expect(received.value?.1 == 95)
+    }
+
+    @Test func 저장소의_Domain_에러를_그대로_돌려준다() async {
+        await #expect(throws: DomainError.offline) {
+            try await withDependencies {
+                $0.focusSessionRepository.pauseSession = { _ in .failure(.offline) }
+            } operation: {
+                try await PauseFocusSessionUseCase.liveValue.execute("session-1").get()
+            }
+        }
+    }
+}

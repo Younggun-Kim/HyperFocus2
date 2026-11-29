@@ -23,9 +23,15 @@ struct FocusSessionRepositoryTests {
         startedAt: Date(timeIntervalSince1970: 1_770_080_400)  // 2026-02-03T01:00:00Z
     )
 
+    /// 이 파일의 테스트는 세션 완료를 다루지 않는다. 보류 저장소는 테스트마다 따로 쓰는 빈 것을 넣는다.
+    private func makeRepository(_ service: FakeAPIService) -> FocusSessionRepository {
+        let defaults = UserDefaults(suiteName: "FocusSessionRepositoryTests.\(UUID().uuidString)")!
+        return .live(service: service, store: PendingCompletionStore(defaults: defaults))
+    }
+
     @Test func 시작하면_목표와_시간을_보내고_세션을_돌려준다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
-        let repository = FocusSessionRepository.live(service: service)
+        let repository = makeRepository(service)
 
         let request = FocusSessionStart(goal: "Reading", targetDurationSeconds: 1500)
         let session = try await repository.startSession(request).get()
@@ -39,9 +45,7 @@ struct FocusSessionRepositoryTests {
     }
 
     @Test func 진행_중인_세션에_막히면_conflict를_돌려준다() async {
-        let repository = FocusSessionRepository.live(
-            service: FakeAPIService(.failure(APIError.httpError(statusCode: 409, message: nil)))
-        )
+        let repository = makeRepository(FakeAPIService(.failure(APIError.httpError(statusCode: 409, message: nil))))
 
         await #expect(throws: DomainError.conflict) {
             try await repository.startSession(FocusSessionStart(goal: "", targetDurationSeconds: 300)).get()
@@ -50,7 +54,7 @@ struct FocusSessionRepositoryTests {
 
     @Test func 남은_세션을_정리하면_마지막_집중_시간과_정리_사유를_보낸다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
-        let repository = FocusSessionRepository.live(service: service)
+        let repository = makeRepository(service)
 
         try await repository.abandonSession(Self.session, .staleCleanup).get()
 
@@ -61,10 +65,51 @@ struct FocusSessionRepositoryTests {
         #expect(endpoint.request == expected)
     }
 
+    @Test func 사용자가_그만두면_집중한_시간과_고른_이유를_보낸다() async throws {
+        let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
+        let repository = makeRepository(service)
+
+        try await repository.abandonSession(Self.session, .userAbandoned(.interrupted)).get()
+
+        let endpoint = try #require(service.endpoints.first as? FocusAPI.Abandon)
+        let expected = AbandonSessionRequestDTO(
+            actualDurationSeconds: 120,
+            endReason: "USER_ABANDONED",
+            failReason: "EXTERNAL"
+        )
+        #expect(endpoint.request == expected)
+    }
+
+    @Test func 멈춤과_다시_시작은_세션_경로로_보낸다() async throws {
+        let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
+        let repository = makeRepository(service)
+
+        try await repository.pauseSession("session-1").get()
+        try await repository.resumeSession("session-1").get()
+
+        let pause = try #require(service.endpoints.first as? FocusAPI.Pause)
+        #expect(pause.path == "/api/v1/focus/session-1/pause")
+        #expect(pause.method == .post)
+        let resume = try #require(service.endpoints.last as? FocusAPI.Resume)
+        #expect(resume.path == "/api/v1/focus/session-1/resume")
+        #expect(resume.method == .post)
+    }
+
+    @Test func 진행_기록은_집중한_시간을_보낸다() async throws {
+        let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
+
+        try await makeRepository(service).recordProgress("session-1", 95).get()
+
+        let endpoint = try #require(service.endpoints.first as? FocusAPI.RecordProgress)
+        #expect(endpoint.path == "/api/v1/focus/session-1/progress")
+        #expect(endpoint.method == .post)
+        #expect(endpoint.request == SessionProgressRequestDTO(actualDurationSeconds: 95))
+    }
+
     @Test func 진행_중인_세션을_Entity로_바꾼다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
 
-        let session = try await FocusSessionRepository.live(service: service).fetchCurrentSession().get()
+        let session = try await makeRepository(service).fetchCurrentSession().get()
 
         #expect(session == Self.session)
         #expect(service.endpoints.first is FocusAPI.FetchCurrent)
@@ -73,7 +118,7 @@ struct FocusSessionRepositoryTests {
     @Test func 되찾을_세션_목록을_Entity로_바꾼다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": [\#(Self.sessionJSON)]}"#))
 
-        let sessions = try await FocusSessionRepository.live(service: service).fetchClaimableSessions().get()
+        let sessions = try await makeRepository(service).fetchClaimableSessions().get()
 
         #expect(sessions == [Self.session])
         let endpoint = try #require(service.endpoints.first as? FocusAPI.FetchClaimable)
@@ -83,7 +128,7 @@ struct FocusSessionRepositoryTests {
     @Test func 되찾기는_세션_경로로_보낸다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
 
-        try await FocusSessionRepository.live(service: service).claimSession("session-1").get()
+        try await makeRepository(service).claimSession("session-1").get()
 
         let endpoint = try #require(service.endpoints.first as? FocusAPI.Claim)
         #expect(endpoint.path == "/api/v1/focus/session-1/claim")
@@ -91,7 +136,7 @@ struct FocusSessionRepositoryTests {
     }
 
     @Test func 요청이_취소되면_cancelled를_돌려준다() async {
-        let repository = FocusSessionRepository.live(service: FakeAPIService(.failure(APIError.cancelled)))
+        let repository = makeRepository(FakeAPIService(.failure(APIError.cancelled)))
 
         await #expect(throws: DomainError.cancelled) {
             try await repository.fetchClaimableSessions().get()

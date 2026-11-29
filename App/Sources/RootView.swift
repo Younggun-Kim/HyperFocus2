@@ -52,6 +52,10 @@ struct RootView: View {
                 }
             }
         }
+        .preferredColorScheme(.dark)
+        .fullScreenCover(item: $store.scope(state: \.focusSession, action: \.focusSession)) { store in
+            FocusSessionDetailView(store: store)
+        }
     }
 }
 

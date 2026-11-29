@@ -1,14 +1,20 @@
 import CoreNetwork
 import Dependencies
 import Domain
+import Foundation
 
 // Domain의 포트에 live 구현을 붙인다. `DataModule.bootstrap()`이 직접 참조해 링크와 등록을 보장한다.
 extension FocusSessionRepository: @retroactive DependencyKey {
-    public static let liveValue = live(service: DataNetwork.service)
+    public static let liveValue = live(service: DataNetwork.service, store: PendingCompletionStore())
 
-    /// 테스트가 가짜 `APIServiceProtocol`을 넣을 수 있도록 통신 객체를 인자로 받는다.
-    static func live(service: any APIServiceProtocol) -> Self {
-        Self(
+    /// 테스트가 가짜 `APIServiceProtocol`과 따로 만든 저장소, 정해 둔 시각을 넣을 수 있도록 인자로 받는다.
+    static func live(
+        service: any APIServiceProtocol,
+        store: PendingCompletionStore,
+        now: @escaping @Sendable () -> Date = { Date() }
+    ) -> Self {
+        let completions = FocusCompletionSynchronizer(service: service, store: store, now: now)
+        return Self(
             startSession: { request in
                 await service.request(FocusAPI.Start(request: StartSessionRequestDTO(request)))
                     .domainResult("집중 세션 시작")
@@ -23,12 +29,31 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                 let request = AbandonSessionRequestDTO(
                     // 서버가 마지막으로 받은 값을 그대로 보낸다. 0을 보내면 집중한 시간이 지워진다.
                     actualDurationSeconds: session.actualDurationSeconds,
-                    endReason: reason.apiValue
+                    endReason: reason.apiValue,
+                    failReason: reason.failReasonAPIValue
                 )
                 return await service.request(FocusAPI.Abandon(sessionID: session.id, request: request))
                     .domainResult("집중 세션 포기")
                     .map { _ in }
             },
+            pauseSession: { sessionID in
+                await service.request(FocusAPI.Pause(sessionID: sessionID))
+                    .domainResult("집중 세션 일시 정지")
+                    .map { _ in }
+            },
+            resumeSession: { sessionID in
+                await service.request(FocusAPI.Resume(sessionID: sessionID))
+                    .domainResult("집중 세션 다시 시작")
+                    .map { _ in }
+            },
+            recordProgress: { sessionID, seconds in
+                let request = SessionProgressRequestDTO(actualDurationSeconds: seconds)
+                return await service.request(FocusAPI.RecordProgress(sessionID: sessionID, request: request))
+                    .domainResult("집중 진행 기록")
+                    .map { _ in }
+            },
+            completeSession: { await completions.complete(sessionID: $0, $1) },
+            syncPendingCompletions: { await completions.sync() },
             fetchClaimableSessions: {
                 await service.request(FocusAPI.FetchClaimable())
                     .domainResult("되찾을 세션 조회")

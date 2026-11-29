@@ -43,6 +43,82 @@ struct RootFeatureTests {
         }
     }
 
+    // MARK: - 집중 화면
+
+    @Test func 세션을_시작하면_집중_화면을_띄운다() async {
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        }
+
+        await store.send(.timer(.delegate(.sessionStarted(.focusMock)))) {
+            $0.focusSession = FocusSessionDetailFeature.State(session: .focusMock)
+        }
+    }
+
+    @Test func 세션이_서버_기록에_남으면_집중_화면을_닫고_기록_탭으로_옮긴다() async {
+        var state = RootFeature.State()
+        state.focusSession = FocusSessionDetailFeature.State(session: .focusMock)
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        }
+
+        await store.send(.focusSession(.presented(.delegate(.completed(.recorded))))) {
+            $0.focusSession = nil
+            $0.selectedTab = .log
+        }
+        await store.receive(\.timer.sessionEnded)
+    }
+
+    @Test func 세션이_기기에만_남았으면_타이머_탭에_두고_홈이_알린다() async {
+        var state = RootFeature.State()
+        state.focusSession = FocusSessionDetailFeature.State(session: .focusMock)
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        }
+        store.exhaustivity = .off
+
+        await store.send(.focusSession(.presented(.delegate(.completed(.savedOnDevice)))))
+        await store.receive(\.timer.sessionEnded)
+
+        #expect(store.state.focusSession == nil)
+        #expect(store.state.selectedTab == .timer)
+        #expect(store.state.timer != FocusHomeFeature.State())
+    }
+
+    @Test func 세션을_그만두면_집중_화면을_닫고_타이머_탭에_남는다() async {
+        var state = RootFeature.State()
+        state.focusSession = FocusSessionDetailFeature.State(session: .focusMock)
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        }
+
+        await store.send(.focusSession(.presented(.delegate(.abandoned)))) {
+            $0.focusSession = nil
+        }
+        await store.receive(\.timer.sessionEnded)
+        #expect(store.state.selectedTab == .timer)
+    }
+
+    @Test func 로그인된_채로_다시_활성화되면_기기에_남은_세션_완료를_보낸다() async {
+        let synced = LockIsolated(0)
+        var state = RootFeature.State()
+        state.$profile.withLock { $0 = .mock }
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        } withDependencies: {
+            $0.syncSettingUseCase.execute = { _ in .success(.default) }
+            $0.syncFocusCompletionsUseCase.execute = {
+                synced.withValue { $0 += 1 }
+                return .success(())
+            }
+        }
+
+        await store.send(.view(.sceneActivated))
+        await store.finish()
+
+        #expect(synced.value == 1)
+    }
+
     @Test func 설정_화면에서_뒤로_가면_스택이_비워진다() async {
         var state = RootFeature.State()
         state.logPath.append(.setting(SettingFeature.State()))
@@ -184,6 +260,7 @@ struct RootFeatureTests {
                 return .failure(.cancelled)
             }
             $0.syncSettingUseCase.execute = { _ in .success(.default) }
+            $0.syncFocusCompletionsUseCase.execute = { .success(()) }
         }
 
         await store.send(.view(.onAppear))
@@ -232,6 +309,7 @@ struct RootFeatureTests {
                 synced.withValue { $0.append(accountId) }
                 return .failure(.offline)
             }
+            $0.syncFocusCompletionsUseCase.execute = { .success(()) }
         }
 
         await store.send(.view(.sceneActivated))
@@ -479,6 +557,7 @@ private extension DependencyValues {
     mutating func ignoreAccountPrefetch() {
         fetchSessionLogDashboardUseCase.execute = { .failure(.cancelled) }
         syncSettingUseCase.execute = { _ in .success(.default) }
+        syncFocusCompletionsUseCase.execute = { .success(()) }
     }
 }
 
@@ -527,4 +606,12 @@ private func updateStore(
             return true
         }
     }
+}
+
+private extension FocusSession {
+    static let focusMock = FocusSession(
+        id: "session-1",
+        targetDurationSeconds: 1500,
+        startedAt: Date(timeIntervalSince1970: 1_770_339_600)
+    )
 }

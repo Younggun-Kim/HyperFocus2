@@ -8,7 +8,8 @@ struct FocusTimerExampleApp: App {
     init() {
         // 예제 앱은 Data를 링크하지 않으므로 Repository의 live 구현이 없다.
         // Repository 포트에 mock을 넣으면 UseCase는 실제 로직(liveValue)대로 동작한다.
-        // 실행 인자: `-empty` 기록이 없는 사용자, `-claimable` 되찾을 지난 세션이 있음
+        // 실행 인자: `-empty` 기록이 없는 사용자, `-claimable` 되찾을 지난 세션이 있음,
+        // `-detail` 집중 화면부터 시작(10초짜리 세션)
         let arguments = ProcessInfo.processInfo.arguments
         prepareDependencies {
             $0.focusSuggestionRepository.fetchGoalSuggestions = {
@@ -23,6 +24,14 @@ struct FocusTimerExampleApp: App {
                 .success(arguments.contains("-claimable") ? [.example] : [])
             }
             $0.focusSessionRepository.claimSession = { _ in .success(()) }
+            $0.focusSessionRepository.pauseSession = { _ in .success(()) }
+            $0.focusSessionRepository.resumeSession = { _ in .success(()) }
+            $0.focusSessionRepository.recordProgress = { _, _ in .success(()) }
+            $0.focusSessionRepository.completeSession = { _, _ in
+                try? await Task.sleep(for: .seconds(1))
+                return .success(.recorded)
+            }
+            $0.focusSessionRepository.abandonSession = { _, _ in .success(()) }
             $0.focusSessionRepository.startSession = { request in
                 try? await Task.sleep(for: .seconds(1))
                 return .success(
@@ -39,11 +48,19 @@ struct FocusTimerExampleApp: App {
 
     var body: some Scene {
         WindowGroup {
-            FocusHomeView(
-                store: Store(initialState: FocusHomeFeature.State()) {
-                    FocusHomeFeature()
-                }
-            )
+            if ProcessInfo.processInfo.arguments.contains("-detail") {
+                FocusSessionDetailView(
+                    store: Store(initialState: FocusSessionDetailFeature.State(session: .running)) {
+                        FocusSessionDetailFeature()
+                    }
+                )
+            } else {
+                FocusHomeView(
+                    store: Store(initialState: FocusHomeFeature.State()) {
+                        FocusHomeFeature()
+                    }
+                )
+            }
         }
     }
 }
@@ -57,6 +74,7 @@ private extension [FocusGoalSuggestion] {
 }
 
 private extension FocusSession {
+    static let running = FocusSession(id: "running-1", goal: "Reading", targetDurationSeconds: 10, startedAt: .now)
     static let example = FocusSession(
         id: "claimable-1",
         goal: "Reading",
