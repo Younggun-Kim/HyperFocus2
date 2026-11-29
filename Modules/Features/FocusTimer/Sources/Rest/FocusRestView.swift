@@ -43,7 +43,7 @@ public struct FocusRestView: View {
             }
         }
         .toast(message: toastBinding)
-        .alert($store.scope(state: \.alert, action: \.alert))
+        .dialog(store.alert) { store.send(.alert(.presented($0))) }
     }
 
     /// 토스트가 시간이 지나 사라지면 nil이 들어온다.

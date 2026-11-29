@@ -53,7 +53,7 @@ public struct FocusSessionDetailView: View {
         }
         .milestone(message: milestoneBinding)
         .toast(message: toastBinding)
-        .alert($store.scope(state: \.alert, action: \.alert))
+        .dialog(store.alert) { store.send(.alert(.presented($0))) }
         .sheet(item: sheetBinding) { sheet in
             switch sheet {
             case .completed:
