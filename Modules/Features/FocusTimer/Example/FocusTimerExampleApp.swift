@@ -11,19 +11,19 @@ struct FocusTimerExampleApp: App {
         // 실행 인자: `-empty` 기록이 없는 사용자, `-claimable` 되찾을 지난 세션이 있음
         let arguments = ProcessInfo.processInfo.arguments
         prepareDependencies {
-            $0.focusSuggestionRepository.fetchGoals = {
+            $0.focusSuggestionRepository.fetchGoalSuggestions = {
                 try? await Task.sleep(for: .seconds(1))
                 return .success(arguments.contains("-empty") ? [] : .example)
             }
-            $0.focusSuggestionRepository.fetchDurations = {
+            $0.focusSuggestionRepository.fetchDurationSuggestions = {
                 try? await Task.sleep(for: .seconds(1))
                 return .success(FocusDuration.defaults)
             }
-            $0.focusSessionRepository.fetchClaimable = {
+            $0.focusSessionRepository.fetchClaimableSessions = {
                 .success(arguments.contains("-claimable") ? [.example] : [])
             }
-            $0.focusSessionRepository.claim = { _ in .success(()) }
-            $0.focusSessionRepository.start = { request in
+            $0.focusSessionRepository.claimSession = { _ in .success(()) }
+            $0.focusSessionRepository.startSession = { request in
                 try? await Task.sleep(for: .seconds(1))
                 return .success(
                     FocusSession(

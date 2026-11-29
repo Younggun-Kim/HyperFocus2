@@ -24,15 +24,15 @@ extension StartFocusSessionUseCase: DependencyKey {
         execute: { request in
             @Dependency(\.focusSessionRepository) var repository
 
-            let result = await repository.start(request)
+            let result = await repository.startSession(request)
             guard result == .failure(.conflict) else { return result }
 
             // 남은 세션을 찾지 못하면 처음 실패(conflict)를 그대로 알린다.
-            guard case let .success(staleSession) = await repository.fetchCurrent() else { return result }
-            if case let .failure(error) = await repository.abandon(staleSession, .staleCleanup) {
+            guard case let .success(staleSession) = await repository.fetchCurrentSession() else { return result }
+            if case let .failure(error) = await repository.abandonSession(staleSession, .staleCleanup) {
                 return .failure(error)
             }
-            return await repository.start(request)
+            return await repository.startSession(request)
         }
     )
     public static let testValue = Self()

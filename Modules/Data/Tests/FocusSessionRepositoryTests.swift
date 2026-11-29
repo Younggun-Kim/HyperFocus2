@@ -27,7 +27,8 @@ struct FocusSessionRepositoryTests {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
         let repository = FocusSessionRepository.live(service: service)
 
-        let session = try await repository.start(FocusSessionStart(goal: "Reading", targetDurationSeconds: 1500)).get()
+        let request = FocusSessionStart(goal: "Reading", targetDurationSeconds: 1500)
+        let session = try await repository.startSession(request).get()
 
         #expect(session == Self.session)
         let endpoint = try #require(service.endpoints.first as? FocusAPI.Start)
@@ -43,7 +44,7 @@ struct FocusSessionRepositoryTests {
         )
 
         await #expect(throws: DomainError.conflict) {
-            try await repository.start(FocusSessionStart(goal: "", targetDurationSeconds: 300)).get()
+            try await repository.startSession(FocusSessionStart(goal: "", targetDurationSeconds: 300)).get()
         }
     }
 
@@ -51,7 +52,7 @@ struct FocusSessionRepositoryTests {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
         let repository = FocusSessionRepository.live(service: service)
 
-        try await repository.abandon(Self.session, .staleCleanup).get()
+        try await repository.abandonSession(Self.session, .staleCleanup).get()
 
         let endpoint = try #require(service.endpoints.first as? FocusAPI.Abandon)
         #expect(endpoint.path == "/api/v1/focus/session-1/abandon")
@@ -63,7 +64,7 @@ struct FocusSessionRepositoryTests {
     @Test func 진행_중인_세션을_Entity로_바꾼다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
 
-        let session = try await FocusSessionRepository.live(service: service).fetchCurrent().get()
+        let session = try await FocusSessionRepository.live(service: service).fetchCurrentSession().get()
 
         #expect(session == Self.session)
         #expect(service.endpoints.first is FocusAPI.FetchCurrent)
@@ -72,7 +73,7 @@ struct FocusSessionRepositoryTests {
     @Test func 되찾을_세션_목록을_Entity로_바꾼다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": [\#(Self.sessionJSON)]}"#))
 
-        let sessions = try await FocusSessionRepository.live(service: service).fetchClaimable().get()
+        let sessions = try await FocusSessionRepository.live(service: service).fetchClaimableSessions().get()
 
         #expect(sessions == [Self.session])
         let endpoint = try #require(service.endpoints.first as? FocusAPI.FetchClaimable)
@@ -82,7 +83,7 @@ struct FocusSessionRepositoryTests {
     @Test func 되찾기는_세션_경로로_보낸다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
 
-        try await FocusSessionRepository.live(service: service).claim("session-1").get()
+        try await FocusSessionRepository.live(service: service).claimSession("session-1").get()
 
         let endpoint = try #require(service.endpoints.first as? FocusAPI.Claim)
         #expect(endpoint.path == "/api/v1/focus/session-1/claim")
@@ -93,7 +94,7 @@ struct FocusSessionRepositoryTests {
         let repository = FocusSessionRepository.live(service: FakeAPIService(.failure(APIError.cancelled)))
 
         await #expect(throws: DomainError.cancelled) {
-            try await repository.fetchClaimable().get()
+            try await repository.fetchClaimableSessions().get()
         }
     }
 }

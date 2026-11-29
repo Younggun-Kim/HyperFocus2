@@ -9,17 +9,17 @@ extension FocusSessionRepository: @retroactive DependencyKey {
     /// 테스트가 가짜 `APIServiceProtocol`을 넣을 수 있도록 통신 객체를 인자로 받는다.
     static func live(service: any APIServiceProtocol) -> Self {
         Self(
-            start: { request in
+            startSession: { request in
                 await service.request(FocusAPI.Start(request: StartSessionRequestDTO(request)))
                     .domainResult("집중 세션 시작")
                     .map { $0.toEntity() }
             },
-            fetchCurrent: {
+            fetchCurrentSession: {
                 await service.request(FocusAPI.FetchCurrent())
                     .domainResult("진행 중인 세션 조회")
                     .map { $0.toEntity() }
             },
-            abandon: { session, reason in
+            abandonSession: { session, reason in
                 let request = AbandonSessionRequestDTO(
                     // 서버가 마지막으로 받은 값을 그대로 보낸다. 0을 보내면 집중한 시간이 지워진다.
                     actualDurationSeconds: session.actualDurationSeconds,
@@ -29,12 +29,12 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                     .domainResult("집중 세션 포기")
                     .map { _ in }
             },
-            fetchClaimable: {
+            fetchClaimableSessions: {
                 await service.request(FocusAPI.FetchClaimable())
                     .domainResult("되찾을 세션 조회")
                     .map { $0.map { $0.toEntity() } }
             },
-            claim: { sessionID in
+            claimSession: { sessionID in
                 await service.request(FocusAPI.Claim(sessionID: sessionID))
                     .domainResult("지난 세션 되찾기")
                     .map { _ in }

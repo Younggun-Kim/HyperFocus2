@@ -73,6 +73,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 ## 코드 작성
 
 - 경계는 `@DependencyClient` struct, 이름은 `XxxRepository` / `XxxUseCase`, 시그니처는 처음부터 `async`, 반환은 `Result<_, DomainError>`. 앱 전역 이벤트와 구독하는 값만 `AsyncStream`을 돌려준다(`Modules/Domain/CLAUDE.md`).
+- Repository 메서드는 `fetch`(읽기) / `observe`(구독) / 도메인 동사(상태 변경) 뒤에 대상 명사를 붙인다(`fetchCurrentSession`, `claimSession`). 자세한 표는 `Modules/Domain/CLAUDE.md`.
 - 환경별 값은 xcconfig → 빌드 설정 → Info.plist로 흘려보낸다(`App/CLAUDE.md`). API 주소는 `API_BASE_URL`.
 - 로깅은 `os.Logger`. subsystem은 번들 ID, category는 모듈 이름. 사용자 데이터와 토큰은 `privacy: .private`(기본값).
 - 유닛 테스트는 Swift Testing, UI 테스트는 XCTest. 계층별 필수 테스트는 디렉터리별 `CLAUDE.md`에 있다.
@@ -130,6 +131,7 @@ tuist test --device "iPhone 17 Pro" --no-selective-testing   # CI와 같은 전�
 - 포맷은 Xcode에 포함된 `swift format`, 설정은 저장소 루트의 `.swift-format` 하나로 둔다.
 - `App/Configs/Secrets.xcconfig`를 gitignore하고 각 xcconfig에서 `#include? "Secrets.xcconfig"`로 포함한다. CI는 GitHub Secrets로 이 파일을 만든다.
 - Tuist 원격 캐시(`Tuist.swift`의 `fullHandle`)로 CI와 로컬이 같은 바이너리 캐시를 공유한다.
+- 기존 Repository 메서드를 이름 규칙에 맞춘다: `AuthRepository.sessionExpired` → `observeSessionExpired`. `AppVersionRepository.checkUpdate`는 상태를 바꾸지 않으니 `fetchUpdate`로 바꿀지 검토한다.
 
 **CI로 강제하기** (리뷰에 기대는 규칙을 검사로 옮긴다)
 

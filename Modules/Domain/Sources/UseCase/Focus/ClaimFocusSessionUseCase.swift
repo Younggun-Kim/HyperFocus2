@@ -20,7 +20,7 @@ extension ClaimFocusSessionUseCase: DependencyKey {
     public static let liveValue = Self(
         execute: { sessionID in
             @Dependency(\.focusSessionRepository) var repository
-            return await repository.claim(sessionID)
+            return await repository.claimSession(sessionID)
         }
     )
     public static let testValue = Self()

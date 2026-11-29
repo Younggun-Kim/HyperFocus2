@@ -29,7 +29,7 @@ struct FocusSuggestionRepositoryTests {
         let service = FakeAPIService(.json(Self.goalsJSON))
         let repository = FocusSuggestionRepository.live(service: service)
 
-        let goals = try await repository.fetchGoals().get()
+        let goals = try await repository.fetchGoalSuggestions().get()
 
         #expect(goals == [FocusGoalSuggestion(goal: "Reading", durationSeconds: 1500)])
         let endpoint = try #require(service.endpoints.first as? FocusAPI.FetchGoalSuggestions)
@@ -41,7 +41,7 @@ struct FocusSuggestionRepositoryTests {
         let service = FakeAPIService(.json(Self.durationsJSON))
         let repository = FocusSuggestionRepository.live(service: service)
 
-        let durations = try await repository.fetchDurations().get()
+        let durations = try await repository.fetchDurationSuggestions().get()
 
         let expected = [
             FocusDuration(seconds: 300, label: "5min"),
@@ -57,7 +57,7 @@ struct FocusSuggestionRepositoryTests {
         let repository = FocusSuggestionRepository.live(service: service)
 
         await #expect(throws: DomainError.offline) {
-            try await repository.fetchDurations().get()
+            try await repository.fetchDurationSuggestions().get()
         }
     }
 }

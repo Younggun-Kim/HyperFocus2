@@ -21,8 +21,8 @@ extension FetchFocusSuggestionsUseCase: DependencyKey {
     public static let liveValue = Self(
         execute: {
             @Dependency(\.focusSuggestionRepository) var repository
-            async let goalsResult = repository.fetchGoals()
-            async let durationsResult = repository.fetchDurations()
+            async let goalsResult = repository.fetchGoalSuggestions()
+            async let durationsResult = repository.fetchDurationSuggestions()
             let (goals, durations) = await (goalsResult, durationsResult)
 
             if goals == .failure(.cancelled) || durations == .failure(.cancelled) {

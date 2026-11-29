@@ -14,7 +14,7 @@ struct StartFocusSessionUseCaseTests {
 
     @Test func 시작한_세션을_돌려준다() async {
         let result = await withDependencies {
-            $0.focusSessionRepository.start = { [session] _ in .success(session) }
+            $0.focusSessionRepository.startSession = { [session] _ in .success(session) }
         } operation: {
             await StartFocusSessionUseCase.liveValue.execute(request)
         }
@@ -27,12 +27,12 @@ struct StartFocusSessionUseCaseTests {
         let abandoned = LockIsolated<(FocusSession, FocusSessionEndReason)?>(nil)
 
         let result = await withDependencies {
-            $0.focusSessionRepository.start = { [session] _ in
+            $0.focusSessionRepository.startSession = { [session] _ in
                 startCount.withValue { $0 += 1 }
                 return startCount.value == 1 ? .failure(.conflict) : .success(session)
             }
-            $0.focusSessionRepository.fetchCurrent = { [staleSession] in .success(staleSession) }
-            $0.focusSessionRepository.abandon = { session, reason in
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
+            $0.focusSessionRepository.abandonSession = { session, reason in
                 abandoned.setValue((session, reason))
                 return .success(())
             }
@@ -48,8 +48,8 @@ struct StartFocusSessionUseCaseTests {
 
     @Test func 남은_세션을_찾지_못하면_conflict를_돌려준다() async {
         let result = await withDependencies {
-            $0.focusSessionRepository.start = { _ in .failure(.conflict) }
-            $0.focusSessionRepository.fetchCurrent = { .failure(.notFound) }
+            $0.focusSessionRepository.startSession = { _ in .failure(.conflict) }
+            $0.focusSessionRepository.fetchCurrentSession = { .failure(.notFound) }
         } operation: {
             await StartFocusSessionUseCase.liveValue.execute(request)
         }
@@ -59,9 +59,9 @@ struct StartFocusSessionUseCaseTests {
 
     @Test func 남은_세션을_정리하지_못하면_그_에러를_돌려준다() async {
         let result = await withDependencies {
-            $0.focusSessionRepository.start = { _ in .failure(.conflict) }
-            $0.focusSessionRepository.fetchCurrent = { [staleSession] in .success(staleSession) }
-            $0.focusSessionRepository.abandon = { _, _ in .failure(.offline) }
+            $0.focusSessionRepository.startSession = { _ in .failure(.conflict) }
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
+            $0.focusSessionRepository.abandonSession = { _, _ in .failure(.offline) }
         } operation: {
             await StartFocusSessionUseCase.liveValue.execute(request)
         }
@@ -73,9 +73,9 @@ struct StartFocusSessionUseCaseTests {
         let abandonCount = LockIsolated(0)
 
         let result = await withDependencies {
-            $0.focusSessionRepository.start = { _ in .failure(.conflict) }
-            $0.focusSessionRepository.fetchCurrent = { [staleSession] in .success(staleSession) }
-            $0.focusSessionRepository.abandon = { _, _ in
+            $0.focusSessionRepository.startSession = { _ in .failure(.conflict) }
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
+            $0.focusSessionRepository.abandonSession = { _, _ in
                 abandonCount.withValue { $0 += 1 }
                 return .success(())
             }
@@ -89,7 +89,7 @@ struct StartFocusSessionUseCaseTests {
 
     @Test func 다른_에러는_정리하지_않고_그대로_돌려준다() async {
         let result = await withDependencies {
-            $0.focusSessionRepository.start = { _ in .failure(.offline) }
+            $0.focusSessionRepository.startSession = { _ in .failure(.offline) }
         } operation: {
             await StartFocusSessionUseCase.liveValue.execute(request)
         }

@@ -18,7 +18,7 @@ extension FetchClaimableSessionsUseCase: DependencyKey {
     public static let liveValue = Self(
         execute: {
             @Dependency(\.focusSessionRepository) var repository
-            return await repository.fetchClaimable()
+            return await repository.fetchClaimableSessions()
         }
     )
     public static let testValue = Self()

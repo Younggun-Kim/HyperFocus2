@@ -14,7 +14,7 @@ struct FetchClaimableSessionsUseCaseTests {
         let stored = [claimable]
 
         let sessions = try await withDependencies {
-            $0.focusSessionRepository.fetchClaimable = { .success(stored) }
+            $0.focusSessionRepository.fetchClaimableSessions = { .success(stored) }
         } operation: {
             try await FetchClaimableSessionsUseCase.liveValue.execute().get()
         }
@@ -25,7 +25,7 @@ struct FetchClaimableSessionsUseCaseTests {
     @Test func 저장소의_Domain_에러를_그대로_돌려준다() async {
         await #expect(throws: DomainError.offline) {
             try await withDependencies {
-                $0.focusSessionRepository.fetchClaimable = { .failure(.offline) }
+                $0.focusSessionRepository.fetchClaimableSessions = { .failure(.offline) }
             } operation: {
                 try await FetchClaimableSessionsUseCase.liveValue.execute().get()
             }

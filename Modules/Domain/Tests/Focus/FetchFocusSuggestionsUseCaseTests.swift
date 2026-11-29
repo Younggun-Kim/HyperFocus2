@@ -12,8 +12,8 @@ struct FetchFocusSuggestionsUseCaseTests {
         durations: Result<[FocusDuration], DomainError>
     ) async -> Result<FocusSuggestions, DomainError> {
         await withDependencies {
-            $0.focusSuggestionRepository.fetchGoals = { goals }
-            $0.focusSuggestionRepository.fetchDurations = { durations }
+            $0.focusSuggestionRepository.fetchGoalSuggestions = { goals }
+            $0.focusSuggestionRepository.fetchDurationSuggestions = { durations }
         } operation: {
             await FetchFocusSuggestionsUseCase.liveValue.execute()
         }

@@ -9,12 +9,12 @@ extension FocusSuggestionRepository: @retroactive DependencyKey {
     /// 테스트가 가짜 `APIServiceProtocol`을 넣을 수 있도록 통신 객체를 인자로 받는다.
     static func live(service: any APIServiceProtocol) -> Self {
         Self(
-            fetchGoals: {
+            fetchGoalSuggestions: {
                 await service.request(FocusAPI.FetchGoalSuggestions())
                     .domainResult("목표 추천 조회")
                     .map { $0.toEntity() }
             },
-            fetchDurations: {
+            fetchDurationSuggestions: {
                 await service.request(FocusAPI.FetchDurationSuggestions())
                     .domainResult("시간 추천 조회")
                     .map { $0.map { $0.toEntity() } }

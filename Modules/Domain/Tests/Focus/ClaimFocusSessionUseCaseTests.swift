@@ -8,7 +8,7 @@ struct ClaimFocusSessionUseCaseTests {
         let received = LockIsolated<String?>(nil)
 
         try await withDependencies {
-            $0.focusSessionRepository.claim = { id in
+            $0.focusSessionRepository.claimSession = { id in
                 received.setValue(id)
                 return .success(())
             }
@@ -22,7 +22,7 @@ struct ClaimFocusSessionUseCaseTests {
     @Test func 저장소의_Domain_에러를_그대로_돌려준다() async {
         await #expect(throws: DomainError.offline) {
             try await withDependencies {
-                $0.focusSessionRepository.claim = { _ in .failure(.offline) }
+                $0.focusSessionRepository.claimSession = { _ in .failure(.offline) }
             } operation: {
                 try await ClaimFocusSessionUseCase.liveValue.execute("claimable").get()
             }
