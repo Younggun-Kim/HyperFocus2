@@ -21,12 +21,12 @@ struct GoalSuggestionChips: View {
                             title: suggestion.goal,
                             isSelected: suggestion == selected,
                             style: .line,
-                            size: .medium,
+                            size: .large,
                             onSelect: { onSelect(suggestion) }
                         )
                     }
                 } else {
-                    PlaceholderChips(count: 3, style: .line, size: .medium)
+                    PlaceholderChips(count: 3, style: .line, size: .large)
                 }
             }
         }
