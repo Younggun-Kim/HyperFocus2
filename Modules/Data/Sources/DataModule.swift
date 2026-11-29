@@ -18,6 +18,9 @@ public enum DataModule {
             $0.sessionLogRepository = SessionLogRepository.liveValue
             $0.focusSuggestionRepository = FocusSuggestionRepository.liveValue
             $0.focusSessionRepository = FocusSessionRepository.liveValue
+            $0.focusSoundRepository = FocusSoundRepository.liveValue
+            $0.focusRestRepository = FocusRestRepository.liveValue
+            $0.reviewPromptRepository = ReviewPromptRepository.liveValue
         }
     }
 }

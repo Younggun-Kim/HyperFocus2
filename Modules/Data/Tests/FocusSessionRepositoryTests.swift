@@ -135,6 +135,30 @@ struct FocusSessionRepositoryTests {
         #expect(endpoint.method == .post)
     }
 
+    @Test func 응원은_닿은_분을_쿼리로_보내고_Entity로_바꾼다() async throws {
+        let json = #"""
+            {
+              "success": true,
+              "data": {
+                "milestoneMinute": 5,
+                "messageId": "5m_warmup",
+                "message": "Engine's warming up!",
+                "messageKo": "예열 완료!",
+                "emoji": "🔥"
+              }
+            }
+            """#
+        let service = FakeAPIService(.json(json))
+
+        let milestone = try await makeRepository(service).fetchMilestone("session-1", 5).get()
+
+        #expect(milestone == FocusMilestone(id: "5m_warmup", minute: 5, message: "Engine's warming up!"))
+        let endpoint = try #require(service.endpoints.first as? FocusAPI.FetchMilestone)
+        #expect(endpoint.path == "/api/v1/focus/session-1/milestone")
+        #expect(endpoint.method == .get)
+        #expect(endpoint.query == ["milestoneMinute": "5"])
+    }
+
     @Test func 요청이_취소되면_cancelled를_돌려준다() async {
         let repository = makeRepository(FakeAPIService(.failure(APIError.cancelled)))
 

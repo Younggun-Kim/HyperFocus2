@@ -32,9 +32,7 @@ struct FocusSessionDetailFeatureTests {
         } withDependencies: { [clock, now] in
             $0.continuousClock = clock
             $0.date = DateGenerator { now.value }
-            $0.recordFocusProgressUseCase.execute = { _, _ in .success(()) }
-            $0.pauseFocusSessionUseCase.execute = { _ in .success(()) }
-            $0.resumeFocusSessionUseCase.execute = { _ in .success(()) }
+            $0.stubFocusSessionDetail()
             dependencies(&$0)
         }
     }
@@ -73,6 +71,7 @@ struct FocusSessionDetailFeatureTests {
         await store.send(.view(.task)) {
             $0.endDate = Fixture.startedAt.addingTimeInterval(300)
         }
+        await store.receive(\.effect.soundsResponse)
         await advance(seconds: 1)
         await store.receive(\.effect.timerTicked) {
             $0.remainingSeconds = 299
@@ -140,6 +139,7 @@ struct FocusSessionDetailFeatureTests {
         await store.send(.view(.task)) {
             $0.endDate = Fixture.startedAt.addingTimeInterval(1)
         }
+        await store.receive(\.effect.soundsResponse)
         await advance(seconds: 1)
         await store.receive(\.effect.timerTicked) {
             $0.remainingSeconds = 0

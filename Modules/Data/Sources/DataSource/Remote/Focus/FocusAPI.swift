@@ -109,6 +109,18 @@ enum FocusAPI {
         var body: (any Encodable & Sendable)? { request }
     }
 
+    /// 집중한 시간이 `minute`분에 닿았을 때 보여 줄 응원
+    struct FetchMilestone: APIEndpoint, Equatable {
+        typealias Response = MilestoneDTO
+
+        let sessionID: String
+        let minute: Int
+
+        var path: String { "\(FocusAPI.path)/\(sessionID)/milestone" }
+        var method: HTTPMethod { .get }
+        var query: [String: String] { ["milestoneMinute": String(minute)] }
+    }
+
     struct FetchClaimable: APIEndpoint, Equatable {
         typealias Response = [FocusSessionDTO]
 

@@ -45,58 +45,130 @@ struct RootFeatureTests {
 
     // MARK: - 집중 화면
 
+    /// 집중 화면이 떠 있는 상태
+    private var focusingState: RootFeature.State {
+        var state = RootFeature.State()
+        state.focus = .session(FocusSessionDetailFeature.State(session: .focusMock))
+        return state
+    }
+
     @Test func 세션을_시작하면_집중_화면을_띄운다() async {
         let store = TestStore(initialState: RootFeature.State()) {
             RootFeature()
         }
 
         await store.send(.timer(.delegate(.sessionStarted(.focusMock)))) {
-            $0.focusSession = FocusSessionDetailFeature.State(session: .focusMock)
+            $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock))
         }
     }
 
     @Test func 세션이_서버_기록에_남으면_집중_화면을_닫고_기록_탭으로_옮긴다() async {
-        var state = RootFeature.State()
-        state.focusSession = FocusSessionDetailFeature.State(session: .focusMock)
-        let store = TestStore(initialState: state) {
+        let store = TestStore(initialState: focusingState) {
             RootFeature()
         }
 
-        await store.send(.focusSession(.presented(.delegate(.completed(.recorded))))) {
-            $0.focusSession = nil
+        await store.send(.focus(.presented(.session(.delegate(.completed(.recorded)))))) {
+            $0.focus = nil
             $0.selectedTab = .log
         }
         await store.receive(\.timer.sessionEnded)
     }
 
     @Test func 세션이_기기에만_남았으면_타이머_탭에_두고_홈이_알린다() async {
-        var state = RootFeature.State()
-        state.focusSession = FocusSessionDetailFeature.State(session: .focusMock)
-        let store = TestStore(initialState: state) {
+        let store = TestStore(initialState: focusingState) {
             RootFeature()
         }
         store.exhaustivity = .off
 
-        await store.send(.focusSession(.presented(.delegate(.completed(.savedOnDevice)))))
+        await store.send(.focus(.presented(.session(.delegate(.completed(.savedOnDevice))))))
         await store.receive(\.timer.sessionEnded)
 
-        #expect(store.state.focusSession == nil)
+        #expect(store.state.focus == nil)
         #expect(store.state.selectedTab == .timer)
         #expect(store.state.timer != FocusHomeFeature.State())
     }
 
     @Test func 세션을_그만두면_집중_화면을_닫고_타이머_탭에_남는다() async {
+        let store = TestStore(initialState: focusingState) {
+            RootFeature()
+        }
+
+        await store.send(.focus(.presented(.session(.delegate(.abandoned))))) {
+            $0.focus = nil
+        }
+        await store.receive(\.timer.sessionEnded)
+        #expect(store.state.selectedTab == .timer)
+    }
+
+    // MARK: - 휴식 화면
+
+    @Test func 세션을_끝내고_쉬기로_하면_집중_화면을_휴식_화면으로_바꾼다() async {
+        let store = TestStore(initialState: focusingState) {
+            RootFeature()
+        }
+
+        await store.send(.focus(.presented(.session(.delegate(.restRequested(.focusMock, .recorded)))))) {
+            $0.focus = .rest(FocusRestFeature.State(session: .focusMock))
+        }
+        await store.receive(\.timer.sessionEnded)
+        // 쉬는 동안에는 탭을 옮기지 않는다.
+        #expect(store.state.selectedTab == .timer)
+    }
+
+    @Test(arguments: [FocusRestFeature.Action.Delegate.skipped, .nextTask])
+    func 휴식을_끝내면_휴식_화면을_닫고_홈에_알린다(end: FocusRestFeature.Action.Delegate) async {
         var state = RootFeature.State()
-        state.focusSession = FocusSessionDetailFeature.State(session: .focusMock)
+        state.focus = .rest(FocusRestFeature.State(session: .focusMock))
         let store = TestStore(initialState: state) {
             RootFeature()
         }
 
-        await store.send(.focusSession(.presented(.delegate(.abandoned)))) {
-            $0.focusSession = nil
+        await store.send(.focus(.presented(.rest(.delegate(end))))) {
+            $0.focus = nil
         }
-        await store.receive(\.timer.sessionEnded)
-        #expect(store.state.selectedTab == .timer)
+        await store.receive(\.timer.restEnded)
+    }
+
+    // MARK: - 집중 화면의 피드백
+
+    @Test func 집중_화면이_피드백을_요청하면_집중_화면은_둔_채_피드백_화면을_띄운다() async {
+        let store = TestStore(initialState: focusingState) {
+            RootFeature()
+        }
+
+        await store.send(.focus(.presented(.session(.delegate(.feedbackRequested))))) {
+            $0.feedback = FeedbackFeature.State()
+        }
+        #expect(store.state.focus != nil)
+    }
+
+    @Test func 피드백을_보내면_피드백_화면을_닫고_집중_화면에_알린다() async {
+        var state = focusingState
+        state.feedback = FeedbackFeature.State()
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        }
+        store.exhaustivity = .off
+
+        await store.send(.feedback(.presented(.delegate(.sent))))
+        await store.receive(\.focus.presented.session.feedbackEnded)
+
+        #expect(store.state.feedback == nil)
+        #expect(store.state.focus != nil)
+    }
+
+    @Test func 피드백_화면을_그냥_닫아도_집중_화면에_알린다() async {
+        var state = focusingState
+        state.feedback = FeedbackFeature.State()
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        }
+        store.exhaustivity = .off
+
+        await store.send(.feedback(.dismiss))
+        await store.receive(\.focus.presented.session.feedbackEnded)
+
+        #expect(store.state.feedback == nil)
     }
 
     @Test func 로그인된_채로_다시_활성화되면_기기에_남은_세션_완료를_보낸다() async {

@@ -27,6 +27,8 @@ public protocol APIEndpoint<Response>: Sendable {
 
     var path: String { get }
     var method: HTTPMethod { get }
+    /// 주소 뒤에 `?이름=값`으로 붙인다. 비어 있으면 붙이지 않는다.
+    var query: [String: String] { get }
     /// JSON으로 인코딩해 본문에 싣는다. `nil`이면 본문 없이 보낸다.
     var body: (any Encodable & Sendable)? { get }
     /// `true`면 `Authorization` 헤더를 붙여 보내고, 토큰이 없으면 요청을 보내지 않는다.
@@ -34,6 +36,7 @@ public protocol APIEndpoint<Response>: Sendable {
 }
 
 public extension APIEndpoint {
+    var query: [String: String] { [:] }
     var body: (any Encodable & Sendable)? { nil }
     var requiresAuth: Bool { true }
 }

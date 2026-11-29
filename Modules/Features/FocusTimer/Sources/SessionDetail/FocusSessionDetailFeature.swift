@@ -29,6 +29,23 @@ public struct FocusSessionDetailFeature {
         var toast: String?
         @Presents var alert: AlertState<Alert>?
 
+        /// 기기 설정. 구독한 값을 받기 전에는 기본값이다.
+        var setting = AppSetting.default
+        /// 고를 수 있는 소리. 받기 전에는 nil이다.
+        var sounds: FocusSounds?
+        var backgroundSound: FocusSound?
+        var alarmSound: FocusSound?
+        /// 기기에 받은 파일. 다 받기 전에는 nil이라 소리가 나지 않는다.
+        var backgroundSoundFile: URL?
+        var alarmSoundFile: URL?
+        /// 이 세션에서 배경음을 켜 두었다. 설정에서 소리를 껐으면 켜 두어도 나지 않는다.
+        var isBackgroundSoundOn = true
+
+        /// 잠깐 띄우는 응원. 뷰가 시간이 지나면 `milestoneDismissed`로 지운다.
+        var milestone: String?
+        /// 이미 응원을 보여 준 분. 같은 분에 다시 보여 주지 않는다.
+        var shownMilestoneMinutes: Set<Int>
+
         var isRunning: Bool { endDate != nil }
 
         var elapsedSeconds: Int { totalSeconds - remainingSeconds }
@@ -38,11 +55,17 @@ public struct FocusSessionDetailFeature {
             totalSeconds > 0 ? Double(remainingSeconds) / Double(totalSeconds) : 0
         }
 
+        /// 배경음이 들릴 수 있는 상태다. 타이머가 돌고 파일을 다 받았을 때 실제로 난다.
+        var isBackgroundSoundAudible: Bool { isBackgroundSoundOn && setting.soundEnabled }
+
         public init(session: FocusSession) {
             self.session = session
             let totalSeconds = session.targetDurationSeconds ?? 0
             self.totalSeconds = totalSeconds
             self.remainingSeconds = max(0, totalSeconds - session.actualDurationSeconds)
+            // 이어받은 세션이 이미 지난 분의 응원을 다시 보여 주지 않게 한다.
+            let elapsedMinutes = session.actualDurationSeconds / 60
+            self.shownMilestoneMinutes = Set(FocusMilestone.minutes.filter { $0 <= elapsedMinutes })
         }
     }
 
@@ -51,6 +74,8 @@ public struct FocusSessionDetailFeature {
         case completed
         /// 그만두는 이유를 고른다.
         case abandonReason
+        /// 배경음과 알람을 고른다.
+        case soundPicker
 
         public var id: Self { self }
     }
@@ -63,6 +88,8 @@ public struct FocusSessionDetailFeature {
     }
 
     public enum Action {
+        /// 완료 시트에서 연 피드백 화면이 닫혔다. 부모가 알린다.
+        case feedbackEnded(sent: Bool)
         case view(ViewAction)
         case effect(EffectAction)
         case alert(PresentationAction<Alert>)
@@ -76,11 +103,21 @@ public struct FocusSessionDetailFeature {
             case playTapped
             case pauseTapped
             case checkTapped
+            /// 배경음을 켜거나 끈다.
+            case soundTapped
+            case soundPickerTapped
+            /// nil이면 "배경음 없음"을 골랐다.
+            case backgroundSoundTapped(FocusSound?)
+            case alarmSoundTapped(FocusSound)
             case satisfactionTapped(FocusSatisfaction)
             case finishTapped
+            /// 세션을 기록에 남기고 이어서 쉰다.
+            case restTapped
+            case feedbackTapped
             case abandonReasonTapped(FocusAbandonReason)
             case sheetDismissed
             case toastDismissed
+            case milestoneDismissed
             /// 앱이 다시 활성 상태가 됐다.
             case sceneActivated
             /// 앱이 뒤로 갔다.
@@ -91,7 +128,12 @@ public struct FocusSessionDetailFeature {
         @CasePathable
         public enum EffectAction {
             case timerTicked
-            case completeResponse(Result<FocusCompletionOutcome, DomainError>)
+            case settingChanged(AppSetting)
+            case soundsResponse(Result<FocusSounds, DomainError>)
+            case soundFileResponse(FocusSound, Result<URL, DomainError>)
+            case soundPlaybackFailed
+            case milestoneResponse(Result<FocusMilestone, DomainError>)
+            case completeResponse(Result<FocusCompletionOutcome, DomainError>, thenRest: Bool)
             case abandonResponse(Result<Void, DomainError>)
         }
 
@@ -99,9 +141,21 @@ public struct FocusSessionDetailFeature {
         public enum Delegate: Equatable {
             /// 세션을 기록에 남기고 끝냈다. 서버에 닿지 못했으면 기기에만 남아 있다.
             case completed(FocusCompletionOutcome)
+            /// 세션을 기록에 남기고 끝냈고, 이어서 쉬기로 했다.
+            case restRequested(FocusSession, FocusCompletionOutcome)
             /// 세션을 그만뒀다.
             case abandoned
+            /// 피드백을 보내려 한다. 닫히면 `feedbackEnded`로 알려 준다.
+            case feedbackRequested
         }
+    }
+
+    /// 사용자에게 보여 주는 안내 문구.
+    enum Message {
+        static let soundsLoadFailed = "Couldn't load sounds. Check your connection."
+        static let soundPlaybackFailed = "Couldn't play that sound."
+        static let soundOffInSettings = "Sound is off in Settings. Turn it on to hear this."
+        static let feedbackSent = "Message received! Thanks. 💌"
     }
 
     /// 이 시간(초)을 넘겨 집중했으면 끝낼 때 저장을 먼저 권한다.
@@ -112,11 +166,21 @@ public struct FocusSessionDetailFeature {
     @Dependency(\.recordFocusProgressUseCase) var recordFocusProgressUseCase
     @Dependency(\.completeFocusSessionUseCase) var completeFocusSessionUseCase
     @Dependency(\.abandonFocusSessionUseCase) var abandonFocusSessionUseCase
+    @Dependency(\.observeSettingUseCase) var observeSettingUseCase
+    @Dependency(\.fetchFocusSoundsUseCase) var fetchFocusSoundsUseCase
+    @Dependency(\.fetchFocusSoundFileUseCase) var fetchFocusSoundFileUseCase
+    @Dependency(\.selectFocusSoundUseCase) var selectFocusSoundUseCase
+    @Dependency(\.fetchFocusMilestoneUseCase) var fetchFocusMilestoneUseCase
+    @Dependency(\.claimReviewPromptUseCase) var claimReviewPromptUseCase
+    @Dependency(\.audioPlayer) var audioPlayer
+    @Dependency(\.systemPrompt) var systemPrompt
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date.now) var now
 
     enum CancelID {
         case timer
+        case fetchSounds
+        case backgroundSound
     }
 
     public init() {}
@@ -124,6 +188,14 @@ public struct FocusSessionDetailFeature {
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
+            case let .feedbackEnded(sent):
+                // 피드백을 열며 닫아 둔 완료 시트로 돌아간다.
+                state.sheet = .completed
+                if sent {
+                    state.toast = Message.feedbackSent
+                }
+                return .none
+
             case .view(let action):
                 return viewAction(&state, action)
 
@@ -154,7 +226,7 @@ public struct FocusSessionDetailFeature {
         switch action {
         case .task:
             // 타이머 화면까지 왔다는 것을 먼저 남긴다. 시작만 누르고 떠난 세션과 구분된다.
-            return .merge(recordProgress(state), startTimer(&state))
+            return .merge(recordProgress(state), startTimer(&state), observeSetting(), fetchSounds())
 
         case .playTapped:
             return resume(&state)
@@ -165,13 +237,45 @@ public struct FocusSessionDetailFeature {
         case .checkTapped:
             return askToWrapUp(&state)
 
+        case .soundTapped:
+            guard state.setting.soundEnabled else {
+                // 눌러도 아무 일이 없으면 고장으로 보인다. 왜 안 나는지 알린다.
+                state.toast = Message.soundOffInSettings
+                return .none
+            }
+            state.isBackgroundSoundOn.toggle()
+            return syncBackgroundSound(state)
+
+        case .soundPickerTapped:
+            state.sheet = .soundPicker
+            // 목록을 받지 못했으면 시트를 여는 김에 다시 받는다.
+            return state.sounds == nil ? fetchSounds() : .none
+
+        case let .backgroundSoundTapped(sound):
+            return selectBackgroundSound(&state, sound)
+
+        case let .alarmSoundTapped(sound):
+            state.sheet = nil
+            state.alarmSound = sound
+            state.alarmSoundFile = nil
+            return .merge(rememberSound(sound), fetchSoundFile(sound))
+
         case let .satisfactionTapped(satisfaction):
             // 고른 것을 다시 누르면 고르지 않은 것으로 돌린다.
             state.satisfaction = state.satisfaction == satisfaction ? nil : satisfaction
             return .none
 
         case .finishTapped:
-            return complete(&state)
+            return complete(&state, thenRest: false)
+
+        case .restTapped:
+            return complete(&state, thenRest: true)
+
+        case .feedbackTapped:
+            guard !state.isEnding else { return .none }
+            // 시트 위에 다른 화면을 겹쳐 띄울 수 없어 잠시 닫는다. `feedbackEnded`에서 다시 연다.
+            state.sheet = nil
+            return .send(.delegate(.feedbackRequested))
 
         case let .abandonReasonTapped(reason):
             return abandon(&state, reason)
@@ -182,6 +286,10 @@ public struct FocusSessionDetailFeature {
 
         case .toastDismissed:
             state.toast = nil
+            return .none
+
+        case .milestoneDismissed:
+            state.milestone = nil
             return .none
 
         case .sceneActivated:
@@ -200,15 +308,73 @@ public struct FocusSessionDetailFeature {
     private func effectAction(_ state: inout State, _ action: Action.EffectAction) -> Effect<Action> {
         switch action {
         case .timerTicked:
-            return syncTimer(&state)
+            return .merge(syncTimer(&state), cheerIfMilestoneReached(&state))
 
-        case let .completeResponse(.success(outcome)):
-            return .send(.delegate(.completed(outcome)))
+        case let .settingChanged(setting):
+            state.setting = setting
+            return syncBackgroundSound(state)
+
+        case let .soundsResponse(.success(sounds)):
+            state.sounds = sounds
+            state.backgroundSound = sounds.selectedBackground
+            state.alarmSound = sounds.selectedAlarm
+            return .merge(
+                [sounds.selectedBackground, sounds.selectedAlarm].compactMap { $0 }.map(fetchSoundFile)
+            )
+
+        case let .soundsResponse(.failure(error)):
+            // 취소는 알리지 않는다. 소리 없이도 타이머는 그대로 쓸 수 있다.
+            if error.failureMessage != nil {
+                state.toast = Message.soundsLoadFailed
+            }
+            return .none
+
+        case let .soundFileResponse(sound, .success(file)):
+            // 받는 동안 다른 소리를 골랐으면 버린다.
+            if sound.id == state.backgroundSound?.id, sound.kind == .background {
+                state.backgroundSoundFile = file
+                return syncBackgroundSound(state)
+            }
+            if sound.id == state.alarmSound?.id, sound.kind == .alarm {
+                state.alarmSoundFile = file
+            }
+            return .none
+
+        case .soundFileResponse(_, .failure):
+            // 알리지 않는다. 다음 세션에서 다시 받는다.
+            return .none
+
+        case .soundPlaybackFailed:
+            state.toast = Message.soundPlaybackFailed
+            return .none
+
+        case let .milestoneResponse(.success(milestone)):
+            state.milestone = milestone.message
+            return .none
+
+        case .milestoneResponse(.failure):
+            // 응원은 없어도 된다. 알리지 않는다.
+            return .none
+
+        case let .completeResponse(.success(outcome), thenRest):
+            let end: Action.Delegate =
+                thenRest ? .restRequested(state.session, outcome) : .completed(outcome)
+            return .run { [satisfaction = state.satisfaction] send in
+                await audioPlayer.stopAll()
+                // 서버 기록에 남은 세션만 좋은 경험으로 센다.
+                if outcome == .recorded {
+                    await askAfterCompletion(satisfaction)
+                }
+                await send(.delegate(end))
+            }
 
         case .abandonResponse(.success):
-            return .send(.delegate(.abandoned))
+            return .run { send in
+                await audioPlayer.stopAll()
+                await send(.delegate(.abandoned))
+            }
 
-        case let .completeResponse(.failure(error)), let .abandonResponse(.failure(error)):
+        case let .completeResponse(.failure(error), _), let .abandonResponse(.failure(error)):
             // 화면에 남긴다. 타이머는 멈춰 있고, 완료 버튼으로 다시 시도할 수 있다.
             state.isEnding = false
             state.toast = error.failureMessage
@@ -226,12 +392,15 @@ public struct FocusSessionDetailFeature {
             return .none
         }
         state.endDate = now.addingTimeInterval(TimeInterval(state.remainingSeconds))
-        return .run { send in
-            for await _ in clock.timer(interval: .seconds(1)) {
-                await send(.effect(.timerTicked))
+        return .merge(
+            .run { send in
+                for await _ in clock.timer(interval: .seconds(1)) {
+                    await send(.effect(.timerTicked))
+                }
             }
-        }
-        .cancellable(id: CancelID.timer, cancelInFlight: true)
+            .cancellable(id: CancelID.timer, cancelInFlight: true),
+            syncBackgroundSound(state)
+        )
     }
 
     /// 남은 시간을 지금 시각에 맞춘다. 0이 되면 타이머를 끝내고 완료 시트를 띄운다.
@@ -242,7 +411,7 @@ public struct FocusSessionDetailFeature {
         state.endDate = nil
         state.alert = nil
         state.sheet = .completed
-        return .cancel(id: CancelID.timer)
+        return .merge(.cancel(id: CancelID.timer), ringAlarm(state))
     }
 
     /// 서버에 알리지 못해도 타이머는 그대로 다시 돈다.
@@ -264,10 +433,104 @@ public struct FocusSessionDetailFeature {
         state.endDate = nil
         return .merge(
             .cancel(id: CancelID.timer),
+            syncBackgroundSound(state),
             .run { [id = state.session.id] _ in
                 _ = await pauseFocusSessionUseCase.execute(id)
             }
         )
+    }
+
+    // MARK: - 소리
+
+    private func selectBackgroundSound(_ state: inout State, _ sound: FocusSound?) -> Effect<Action> {
+        state.sheet = nil
+        guard let sound else {
+            // 고른 소리는 남겨 둔다. 다시 켜면 마지막에 고른 소리로 돌아간다.
+            state.isBackgroundSoundOn = false
+            return syncBackgroundSound(state)
+        }
+        guard state.setting.soundEnabled else {
+            state.toast = Message.soundOffInSettings
+            return .none
+        }
+        state.isBackgroundSoundOn = true
+        guard sound != state.backgroundSound else { return syncBackgroundSound(state) }
+        state.backgroundSound = sound
+        state.backgroundSoundFile = nil
+        // 새 파일을 받을 때까지 이전 소리는 멈춘다.
+        return .merge(syncBackgroundSound(state), rememberSound(sound), fetchSoundFile(sound))
+    }
+
+    /// 배경음을 지금 상태에 맞춘다. 타이머가 돌고, 켜져 있고, 파일을 받았을 때만 튼다.
+    private func syncBackgroundSound(_ state: State) -> Effect<Action> {
+        let file = state.isRunning && state.isBackgroundSoundAudible ? state.backgroundSoundFile : nil
+        return .run { send in
+            guard let file else {
+                await audioPlayer.stopBackground()
+                return
+            }
+            do {
+                try await audioPlayer.playBackground(file)
+            } catch {
+                await send(.effect(.soundPlaybackFailed))
+            }
+        }
+        // 켜고 끄기가 겹치면 마지막 것만 남긴다.
+        .cancellable(id: CancelID.backgroundSound, cancelInFlight: true)
+    }
+
+    /// 배경음을 멈추고, 설정에서 알람을 켜 두었으면 울린다.
+    private func ringAlarm(_ state: State) -> Effect<Action> {
+        let file = state.setting.alarmEnabled ? state.alarmSoundFile : nil
+        return .run { _ in
+            await audioPlayer.stopBackground()
+            if let file {
+                try? await audioPlayer.playAlarm(file)
+            }
+        }
+        .cancellable(id: CancelID.backgroundSound, cancelInFlight: true)
+    }
+
+    private func observeSetting() -> Effect<Action> {
+        .run { send in
+            for await setting in observeSettingUseCase.execute() {
+                await send(.effect(.settingChanged(setting)))
+            }
+        }
+    }
+
+    private func fetchSounds() -> Effect<Action> {
+        .run { send in
+            await send(.effect(.soundsResponse(fetchFocusSoundsUseCase.execute())))
+        }
+        .cancellable(id: CancelID.fetchSounds, cancelInFlight: true)
+    }
+
+    private func fetchSoundFile(_ sound: FocusSound) -> Effect<Action> {
+        .run { send in
+            await send(.effect(.soundFileResponse(sound, fetchFocusSoundFileUseCase.execute(sound))))
+        }
+    }
+
+    /// 결과는 기다리지 않는다. 남기지 못하면 다음 세션에서 목록의 첫 소리로 돌아갈 뿐이다.
+    private func rememberSound(_ sound: FocusSound) -> Effect<Action> {
+        .run { _ in
+            _ = await selectFocusSoundUseCase.execute(sound)
+        }
+    }
+
+    // MARK: - 응원
+
+    /// 정해 둔 분에 처음 닿았으면 응원을 받아 온다.
+    private func cheerIfMilestoneReached(_ state: inout State) -> Effect<Action> {
+        guard
+            state.isRunning,
+            let minute = FocusMilestone.minute(reachedAt: state.elapsedSeconds),
+            state.shownMilestoneMinutes.insert(minute).inserted
+        else { return .none }
+        return .run { [id = state.session.id] send in
+            await send(.effect(.milestoneResponse(fetchFocusMilestoneUseCase.execute(id, minute))))
+        }
     }
 
     // MARK: - 끝내기
@@ -284,7 +547,7 @@ public struct FocusSessionDetailFeature {
         return pause
     }
 
-    private func complete(_ state: inout State) -> Effect<Action> {
+    private func complete(_ state: inout State, thenRest: Bool) -> Effect<Action> {
         guard !state.isEnding else { return .none }
         state.isEnding = true
         state.sheet = nil
@@ -294,7 +557,8 @@ public struct FocusSessionDetailFeature {
             satisfaction: state.satisfaction
         )
         return .run { [id = state.session.id] send in
-            await send(.effect(.completeResponse(completeFocusSessionUseCase.execute(id, completion))))
+            let result = await completeFocusSessionUseCase.execute(id, completion)
+            await send(.effect(.completeResponse(result, thenRest: thenRest)))
         }
     }
 
@@ -306,6 +570,17 @@ public struct FocusSessionDetailFeature {
         session.actualDurationSeconds = state.elapsedSeconds
         return .run { [session] send in
             await send(.effect(.abandonResponse(abandonFocusSessionUseCase.execute(session, reason))))
+        }
+    }
+
+    /// 앱 리뷰를 물을 차례면 묻고, 아니면 알림 권한을 묻는다.
+    /// 시스템 물음 두 개가 잇달아 뜨면 둘 다 읽지 않고 닫게 된다.
+    private func askAfterCompletion(_ satisfaction: FocusSatisfaction?) async {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        if case .success(true) = await claimReviewPromptUseCase.execute(satisfaction, version) {
+            await systemPrompt.requestReview()
+        } else {
+            await systemPrompt.requestNotificationPermission()
         }
     }
 

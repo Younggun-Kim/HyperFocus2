@@ -63,6 +63,11 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                 await service.request(FocusAPI.Claim(sessionID: sessionID))
                     .domainResult("지난 세션 되찾기")
                     .map { _ in }
+            },
+            fetchMilestone: { sessionID, minute in
+                await service.request(FocusAPI.FetchMilestone(sessionID: sessionID, minute: minute))
+                    .domainResult("마일스톤 조회")
+                    .map { $0.toEntity() }
             }
         )
     }
