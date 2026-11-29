@@ -1,0 +1,72 @@
+import CoreNetwork
+
+/// 집중 세션 API. 이 enum은 이름 공간이고, API 하나가 타입 하나다.
+enum FocusAPI {
+    private static let path = "/api/v1/focus"
+
+    // MARK: - 추천
+
+    /// 지난 기록에서 뽑은 목표 추천
+    struct FetchGoalSuggestions: APIEndpoint, Equatable {
+        typealias Response = GoalSuggestionsResponseDTO
+
+        var path: String { "\(FocusAPI.path)/suggestions" }
+        var method: HTTPMethod { .get }
+    }
+
+    /// 고를 수 있는 집중 시간
+    struct FetchDurationSuggestions: APIEndpoint, Equatable {
+        typealias Response = [DurationSuggestionDTO]
+
+        var path: String { "\(FocusAPI.path)/suggestions/default" }
+        var method: HTTPMethod { .get }
+    }
+
+    // MARK: - 세션
+
+    struct Start: APIEndpoint, Equatable {
+        typealias Response = FocusSessionDTO
+
+        let request: StartSessionRequestDTO
+
+        var path: String { "\(FocusAPI.path)/start" }
+        var method: HTTPMethod { .post }
+        var body: (any Encodable & Sendable)? { request }
+    }
+
+    struct FetchCurrent: APIEndpoint, Equatable {
+        typealias Response = FocusSessionDTO
+
+        var path: String { "\(FocusAPI.path)/current" }
+        var method: HTTPMethod { .get }
+    }
+
+    /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
+    struct Abandon: APIEndpoint, Equatable {
+        typealias Response = EmptyResponse
+
+        let sessionID: String
+        let request: AbandonSessionRequestDTO
+
+        var path: String { "\(FocusAPI.path)/\(sessionID)/abandon" }
+        var method: HTTPMethod { .post }
+        var body: (any Encodable & Sendable)? { request }
+    }
+
+    struct FetchClaimable: APIEndpoint, Equatable {
+        typealias Response = [FocusSessionDTO]
+
+        var path: String { "\(FocusAPI.path)/claimable" }
+        var method: HTTPMethod { .get }
+    }
+
+    /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
+    struct Claim: APIEndpoint, Equatable {
+        typealias Response = EmptyResponse
+
+        let sessionID: String
+
+        var path: String { "\(FocusAPI.path)/\(sessionID)/claim" }
+        var method: HTTPMethod { .post }
+    }
+}

@@ -16,6 +16,8 @@ public enum DataModule {
             $0.authRepository = AuthRepository.liveValue
             $0.appVersionRepository = AppVersionRepository.liveValue
             $0.sessionLogRepository = SessionLogRepository.liveValue
+            $0.focusSuggestionRepository = FocusSuggestionRepository.liveValue
+            $0.focusSessionRepository = FocusSessionRepository.liveValue
         }
     }
 }
