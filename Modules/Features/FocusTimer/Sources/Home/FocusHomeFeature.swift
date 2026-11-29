@@ -24,6 +24,7 @@ public struct FocusHomeFeature {
         /// 이 화면에서 시작한 세션. 있는 동안 다시 시작하지 않는다.
         /// 새로 시작하면 서버가 이 세션을 끝내지 못한 세션으로 보고 정리하기 때문이다.
         var startedSession: FocusSession?
+        var startHapticAccessory: Bool = false
         /// 되찾을지 묻고 있는 지난 세션
         var claimable: FocusSession?
         /// 되찾았거나 "되찾지 않기"로 닫은 세션. 화면이 다시 보여도 같은 세션을 또 묻지 않는다.
@@ -162,6 +163,7 @@ public struct FocusHomeFeature {
             return .none
 
         case .startTapped:
+            state.startHapticAccessory.toggle()
             return startSession(&state)
 
         case .claimSaveTapped:

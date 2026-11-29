@@ -92,6 +92,7 @@ public struct FocusHomeView: View {
         .accessibilityLabel("Start focus")
         .padding(.top, 78)
         .padding(.bottom, 52)
+        .sensoryFeedback(.impact(weight: .medium), trigger: store.startHapticAccessory)
     }
 
     private func start() {
