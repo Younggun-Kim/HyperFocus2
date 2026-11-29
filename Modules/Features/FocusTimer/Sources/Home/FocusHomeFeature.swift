@@ -41,6 +41,8 @@ public struct FocusHomeFeature {
     public enum Action {
         /// 시작한 세션이 끝났다. 집중 화면이 알린 끝난 방법을 부모가 그대로 넘긴다.
         case sessionEnded(FocusSessionDetailFeature.Action.Delegate)
+        /// 세션에 이어진 휴식이 끝났다. 휴식 화면이 알린 끝난 방법을 부모가 그대로 넘긴다.
+        case restEnded(FocusRestFeature.Action.Delegate)
         case view(ViewAction)
         case effect(EffectAction)
         case delegate(Delegate)
@@ -108,11 +110,25 @@ public struct FocusHomeFeature {
                     if outcome == .savedOnDevice {
                         state.toast = Message.savedOnDevice
                     }
-                case .abandoned:
+                case .abandoned, .restRequested:
                     // 같은 목표로 다시 시작할 수 있게 적은 것을 남겨 둔다.
+                    break
+                case .feedbackRequested:
+                    // 세션이 끝난 것이 아니다. 부모는 이 액션을 넘기지 않는다.
                     break
                 }
                 return .none
+
+            case let .restEnded(end):
+                switch end {
+                case .resumeFlow:
+                    // 적어 둔 목표와 시간 그대로 다시 시작한다.
+                    return startSession(&state)
+                case .nextTask, .skipped:
+                    state.goal = ""
+                    state.selectedGoal = nil
+                    return .none
+                }
 
             case .view(let action):
                 return viewAction(&state, action)

@@ -24,6 +24,7 @@ struct StubEndpoint<Response: Decodable & Sendable>: APIEndpoint {
 
     var path = "/endpoint"
     var method: HTTPMethod = .get
+    var query: [String: String] = [:]
     var body: (any Encodable & Sendable)?
     var requiresAuth = true
 }

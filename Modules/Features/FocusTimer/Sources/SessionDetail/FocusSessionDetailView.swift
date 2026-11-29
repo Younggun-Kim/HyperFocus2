@@ -29,7 +29,14 @@ public struct FocusSessionDetailView: View {
                     onCheck: { store.send(.view(.checkTapped)) },
                     onPlay: { store.send(.view(.playTapped)) },
                     onPause: { store.send(.view(.pauseTapped)) }
-                )
+                ) {
+                    SoundControl(
+                        isOn: store.isBackgroundSoundAudible,
+                        soundName: store.backgroundSound?.name,
+                        onToggle: { store.send(.view(.soundTapped)) },
+                        onPick: { store.send(.view(.soundPickerTapped)) }
+                    )
+                }
                 .disabled(store.isEnding)
                 .padding(.bottom, 113)
             }
@@ -44,25 +51,44 @@ public struct FocusSessionDetailView: View {
             default: break
             }
         }
+        .milestone(message: milestoneBinding)
         .toast(message: toastBinding)
         .alert($store.scope(state: \.alert, action: \.alert))
         .sheet(item: sheetBinding) { sheet in
-            Group {
-                switch sheet {
-                case .completed:
-                    SessionCompletedSheet(
-                        satisfaction: store.satisfaction,
-                        onSelect: { store.send(.view(.satisfactionTapped($0))) },
-                        onFinish: { store.send(.view(.finishTapped)) }
-                    )
-                case .abandonReason:
-                    AbandonReasonSheet(
-                        onSelect: { store.send(.view(.abandonReasonTapped($0))) }
-                    )
-                }
+            switch sheet {
+            case .completed:
+                SessionCompletedSheet(
+                    satisfaction: store.satisfaction,
+                    shareCard: ShareCardContent(
+                        actualSeconds: store.elapsedSeconds,
+                        targetSeconds: store.totalSeconds,
+                        goal: store.session.goal
+                    ),
+                    onSelect: { store.send(.view(.satisfactionTapped($0))) },
+                    onFinish: { store.send(.view(.finishTapped)) },
+                    onRest: { store.send(.view(.restTapped)) },
+                    onFeedback: { store.send(.view(.feedbackTapped)) }
+                )
+                .presentationDragIndicator(.visible)
+                .presentationDetents([.large])
+            case .abandonReason:
+                AbandonReasonSheet(
+                    onSelect: { store.send(.view(.abandonReasonTapped($0))) }
+                )
+                .presentationDragIndicator(.visible)
+                .presentationDetents([.medium])
+            case .soundPicker:
+                SoundPickerSheet(
+                    backgrounds: store.sounds?.backgrounds ?? [],
+                    alarms: store.sounds?.alarms ?? [],
+                    selectedBackgroundID: store.isBackgroundSoundAudible ? store.backgroundSound?.id : nil,
+                    selectedAlarmID: store.alarmSound?.id,
+                    onSelectBackground: { store.send(.view(.backgroundSoundTapped($0))) },
+                    onSelectAlarm: { store.send(.view(.alarmSoundTapped($0))) }
+                )
+                .presentationDragIndicator(.visible)
+                .presentationDetents([.medium, .large])
             }
-            .presentationDragIndicator(.visible)
-            .presentationDetents([.medium])
         }
     }
 
@@ -73,6 +99,14 @@ public struct FocusSessionDetailView: View {
         Binding(
             get: { store.toast },
             set: { if $0 == nil { store.send(.view(.toastDismissed)) } }
+        )
+    }
+
+    /// 응원이 시간이 지나 사라지면 nil이 들어온다.
+    private var milestoneBinding: Binding<String?> {
+        Binding(
+            get: { store.milestone },
+            set: { if $0 == nil { store.send(.view(.milestoneDismissed)) } }
         )
     }
 
@@ -101,6 +135,21 @@ public struct FocusSessionDetailView: View {
             $0.resumeFocusSessionUseCase.execute = { _ in .success(()) }
             $0.completeFocusSessionUseCase.execute = { _, _ in .success(.recorded) }
             $0.abandonFocusSessionUseCase.execute = { _, _ in .success(()) }
+            $0.observeSettingUseCase.execute = { AsyncStream { $0.yield(.default) } }
+            $0.fetchFocusSoundsUseCase.execute = {
+                .success(
+                    FocusSounds(
+                        backgrounds: [FocusSound(id: "campfire", name: "Campfire", kind: .background, filePath: "")],
+                        alarms: []
+                    )
+                )
+            }
+            $0.fetchFocusSoundFileUseCase.execute = { _ in .failure(.notFound) }
+            $0.selectFocusSoundUseCase.execute = { _ in .success(()) }
+            $0.fetchFocusMilestoneUseCase.execute = { _, minute in
+                .success(FocusMilestone(id: "preview", minute: minute, message: "Engine's warming up!"))
+            }
+            $0.claimReviewPromptUseCase.execute = { _, _ in .success(false) }
         }
     )
 }

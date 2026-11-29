@@ -17,6 +17,13 @@ struct RootFeature {
         case setting(SettingFeature)
     }
 
+    /// 메인 위를 덮는 집중 흐름의 화면. 집중이 끝나고 쉬기로 하면 휴식 화면으로 바뀐다.
+    @Reducer
+    enum Focus {
+        case session(FocusSessionDetailFeature)
+        case rest(FocusRestFeature)
+    }
+
     /// 업데이트 알림 버튼이 보내는 액션.
     enum Alert: Equatable {
         case updateTapped
@@ -48,8 +55,10 @@ struct RootFeature {
         /// 서버가 권하거나 요구한 업데이트. 스플래시가 끝나면 알림으로 띄운다.
         var pendingUpdate: AppUpdate?
         @Presents var alert: AlertState<Alert>?
-        /// 진행 중인 집중 화면. 있는 동안 메인 위를 덮는다.
-        @Presents var focusSession: FocusSessionDetailFeature.State?
+        /// 진행 중인 집중 화면이나 휴식 화면. 있는 동안 메인 위를 덮는다.
+        @Presents var focus: Focus.State?
+        /// 집중 화면에서 연 피드백 화면. 집중 화면 위에 띄운다.
+        @Presents var feedback: FeedbackFeature.State?
         /// 지금 로그인된 계정. 아직 불러오지 못했으면 nil이다.
         /// 설정 화면이 같은 참조를 받아, 여기서 바꾸면 그 화면에도 반영된다.
         @Shared var profile: Profile?
@@ -73,7 +82,8 @@ struct RootFeature {
         case log(SessionLogHomeFeature.Action)
         case logPath(StackActionOf<LogPath>)
         case alert(PresentationAction<Alert>)
-        case focusSession(PresentationAction<FocusSessionDetailFeature.Action>)
+        case focus(PresentationAction<Focus.Action>)
+        case feedback(PresentationAction<FeedbackFeature.Action>)
 
         /// 사용자와 시스템이 화면에 한 일.
         @CasePathable
@@ -165,25 +175,47 @@ struct RootFeature {
                 return ensureSignedIn()
 
             case let .timer(.delegate(.sessionStarted(session))):
-                state.focusSession = FocusSessionDetailFeature.State(session: session)
+                state.focus = .session(FocusSessionDetailFeature.State(session: session))
                 return .none
 
-            case let .focusSession(.presented(.delegate(end))):
-                state.focusSession = nil
-                // 서버에 남았으면 방금 남긴 기록을 볼 수 있게 기록 탭으로 옮긴다.
-                // 기기에만 남았으면 기록 탭에는 아직 없으므로 타이머 탭에 둔다.
-                if end == .completed(.recorded) {
-                    state.selectedTab = .log
+            case let .focus(.presented(.session(.delegate(end)))):
+                switch end {
+                case let .completed(outcome):
+                    state.focus = nil
+                    // 서버에 남았으면 방금 남긴 기록을 볼 수 있게 기록 탭으로 옮긴다.
+                    // 기기에만 남았으면 기록 탭에는 아직 없으므로 타이머 탭에 둔다.
+                    if outcome == .recorded {
+                        state.selectedTab = .log
+                    }
+                case .abandoned:
+                    state.focus = nil
+                case let .restRequested(session, _):
+                    state.focus = .rest(FocusRestFeature.State(session: session))
+                case .feedbackRequested:
+                    state.feedback = FeedbackFeature.State()
+                    return .none
                 }
                 return .send(.timer(.sessionEnded(end)))
 
-            case .splash, .timer, .log, .logPath, .alert, .focusSession:
+            case let .focus(.presented(.rest(.delegate(end)))):
+                state.focus = nil
+                return .send(.timer(.restEnded(end)))
+
+            case .feedback(.presented(.delegate(.sent))):
+                state.feedback = nil
+                return feedbackEnded(state, sent: true)
+
+            case .feedback(.dismiss):
+                return feedbackEnded(state, sent: false)
+
+            case .splash, .timer, .log, .logPath, .alert, .focus, .feedback:
                 return .none
             }
         }
         .forEach(\.logPath, action: \.logPath)
         .ifLet(\.$alert, action: \.alert)
-        .ifLet(\.$focusSession, action: \.focusSession) { FocusSessionDetailFeature() }
+        .ifLet(\.$focus, action: \.focus)
+        .ifLet(\.$feedback, action: \.feedback) { FeedbackFeature() }
     }
 
     // MARK: - View
@@ -249,6 +281,12 @@ struct RootFeature {
         }
     }
 
+    /// 피드백 화면이 닫혔다고 집중 화면에 알린다. 그 사이 집중 화면이 닫혔으면 알리지 않는다.
+    private func feedbackEnded(_ state: State, sent: Bool) -> Effect<Action> {
+        guard case .session = state.focus else { return .none }
+        return .send(.focus(.presented(.session(.feedbackEnded(sent: sent)))))
+    }
+
     /// 로그인을 확인하고 이어서 프로필을 불러온다. 어느 쪽이 실패해도 그 에러를 그대로 전한다.
     private func ensureSignedIn() -> Effect<Action> {
         .run { send in
@@ -310,6 +348,7 @@ struct RootFeature {
 }
 
 extension RootFeature.LogPath.State: Equatable {}
+extension RootFeature.Focus.State: Equatable {}
 
 private extension RootFeature.State {
     /// 스플래시 연출이 끝난 뒤에 띄운다. 연출 도중에 알림이 덮지 않게 한다.

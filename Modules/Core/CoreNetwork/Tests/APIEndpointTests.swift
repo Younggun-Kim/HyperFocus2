@@ -42,6 +42,13 @@ struct APIEndpointTests {
         #expect(request.url?.path() == "/prefix/endpoint")
     }
 
+    @Test func 쿼리는_이름순으로_주소_뒤에_붙인다() async throws {
+        let request = try await sent(StubEndpoint(path: "/endpoint", query: ["minute": "5", "kind": "a b"]))
+
+        #expect(request.url?.path() == "/endpoint")
+        #expect(request.url?.query() == "kind=a%20b&minute=5")
+    }
+
     @Test(arguments: [
         (HTTPMethod.get, "GET"),
         (.post, "POST"),

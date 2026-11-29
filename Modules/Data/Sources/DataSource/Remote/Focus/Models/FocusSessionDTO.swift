@@ -42,6 +42,18 @@ struct SessionFeedbackRequestDTO: Encodable, Sendable, Equatable {
     let satisfaction: String
 }
 
+struct MilestoneDTO: Decodable, Sendable, Equatable {
+    let milestoneMinute: Int
+    let messageId: String
+    let message: String
+}
+
+extension MilestoneDTO {
+    func toEntity() -> FocusMilestone {
+        FocusMilestone(id: messageId, minute: milestoneMinute, message: message)
+    }
+}
+
 extension FocusSessionDTO {
     func toEntity() -> FocusSession {
         FocusSession(

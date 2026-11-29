@@ -9,7 +9,7 @@ struct FocusTimerExampleApp: App {
         // 예제 앱은 Data를 링크하지 않으므로 Repository의 live 구현이 없다.
         // Repository 포트에 mock을 넣으면 UseCase는 실제 로직(liveValue)대로 동작한다.
         // 실행 인자: `-empty` 기록이 없는 사용자, `-claimable` 되찾을 지난 세션이 있음,
-        // `-detail` 집중 화면부터 시작(10초짜리 세션)
+        // `-detail` 집중 화면부터 시작(10초짜리 세션), `-rest` 휴식 화면부터 시작
         let arguments = ProcessInfo.processInfo.arguments
         prepareDependencies {
             $0.focusSuggestionRepository.fetchGoalSuggestions = {
@@ -32,6 +32,25 @@ struct FocusTimerExampleApp: App {
                 return .success(.recorded)
             }
             $0.focusSessionRepository.abandonSession = { _, _ in .success(()) }
+            $0.focusSessionRepository.fetchMilestone = { _, minute in
+                .success(FocusMilestone(id: "example-\(minute)", minute: minute, message: "Engine's warming up!"))
+            }
+            $0.settingRepository.observeSetting = { AsyncStream { $0.yield(.default) } }
+            $0.focusSoundRepository.fetchSounds = { .success(.example) }
+            $0.focusSoundRepository.fetchSoundSelection = { .success(FocusSoundSelection()) }
+            $0.focusSoundRepository.selectSound = { _ in .success(()) }
+            // 예제 앱에는 소리 파일이 없다. 목록과 고르기만 볼 수 있다.
+            $0.focusSoundRepository.fetchSoundFile = { _ in .failure(.notFound) }
+            $0.focusRestRepository.startRest = { _, seconds in
+                .success(FocusRest(id: "rest-1", targetDurationSeconds: seconds, canExtend: true))
+            }
+            $0.focusRestRepository.skipRest = { _ in .success(()) }
+            $0.focusRestRepository.completeRest = { _, _ in .success(()) }
+            $0.focusRestRepository.extendRest = { _ in
+                .success(FocusRestExtension(targetDurationSeconds: 600, canExtend: false))
+            }
+            $0.reviewPromptRepository.fetchReviewPromptHistory = { .success(ReviewPromptHistory()) }
+            $0.reviewPromptRepository.updateReviewPromptHistory = { _ in .success(()) }
             $0.focusSessionRepository.startSession = { request in
                 try? await Task.sleep(for: .seconds(1))
                 return .success(
@@ -54,6 +73,12 @@ struct FocusTimerExampleApp: App {
                         FocusSessionDetailFeature()
                     }
                 )
+            } else if ProcessInfo.processInfo.arguments.contains("-rest") {
+                FocusRestView(
+                    store: Store(initialState: FocusRestFeature.State(session: .running)) {
+                        FocusRestFeature()
+                    }
+                )
             } else {
                 FocusHomeView(
                     store: Store(initialState: FocusHomeFeature.State()) {
@@ -71,6 +96,22 @@ private extension [FocusGoalSuggestion] {
         FocusGoalSuggestion(goal: "Writing the weekly report", durationSeconds: 3600),
         FocusGoalSuggestion(goal: "Homework", durationSeconds: 900),
     ]
+}
+
+private extension FocusSoundCatalog {
+    static let example = FocusSoundCatalog(
+        backgrounds: [
+            FocusSound(
+                id: "campfire",
+                name: "Campfire",
+                detail: "Relaxing campfire sounds for focus",
+                kind: .background,
+                filePath: "/sounds/campfire.mp3"
+            ),
+            FocusSound(id: "rain", name: "Rain", kind: .background, filePath: "/sounds/rain.mp3"),
+        ],
+        alarms: [FocusSound(id: "lets-go", name: "Let's Go", kind: .alarm, filePath: "/sounds/lets-go.mp3")]
+    )
 }
 
 private extension FocusSession {

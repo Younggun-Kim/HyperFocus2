@@ -231,6 +231,53 @@ struct FocusHomeFeatureTests {
         }
     }
 
+    @Test func 세션을_끝내고_쉬기로_하면_다시_시작할_수_있고_목표는_남긴다() async {
+        var state = loadedState
+        state.startedSession = Fixture.session
+        state.goal = "Reading"
+        let store = makeStore(initialState: state)
+
+        await store.send(.sessionEnded(.restRequested(Fixture.session, .recorded))) {
+            $0.startedSession = nil
+        }
+    }
+
+    @Test func 휴식을_끝내고_이어_가면_적어_둔_목표와_시간으로_다시_시작한다() async {
+        let received = LockIsolated<FocusSessionStart?>(nil)
+        var state = loadedState
+        state.goal = "Reading"
+        let store = makeStore(initialState: state) {
+            $0.startFocusSessionUseCase.execute = { request in
+                received.setValue(request)
+                return .success(Fixture.session)
+            }
+        }
+
+        await store.send(.restEnded(.resumeFlow)) {
+            $0.isStarting = true
+        }
+        await store.receive(\.effect.startResponse.success) {
+            $0.isStarting = false
+            $0.startedSession = Fixture.session
+        }
+        await store.receive(\.delegate.sessionStarted, Fixture.session)
+
+        #expect(received.value == FocusSessionStart(goal: "Reading", targetDurationSeconds: 300))
+    }
+
+    @Test(arguments: [FocusRestFeature.Action.Delegate.nextTask, .skipped])
+    func 휴식을_끝내고_이어_가지_않으면_목표를_비운다(end: FocusRestFeature.Action.Delegate) async {
+        var state = loadedState
+        state.goal = "Reading"
+        state.selectedGoal = Fixture.reading
+        let store = makeStore(initialState: state)
+
+        await store.send(.restEnded(end)) {
+            $0.goal = ""
+            $0.selectedGoal = nil
+        }
+    }
+
     @Test func 시작_응답을_기다리는_동안_다시_눌러도_보내지_않는다() async {
         var state = loadedState
         state.isStarting = true

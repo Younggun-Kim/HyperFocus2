@@ -44,6 +44,12 @@ public struct FocusSessionRepository: Sendable {
     public var claimSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<Void, DomainError> = { _ in
         .failure(.unknown)
     }
+    /// 집중한 시간이 `minute`분에 닿았을 때 보여 줄 응원
+    public var fetchMilestone:
+        @Sendable (
+            _ sessionID: FocusSession.ID,
+            _ minute: Int
+        ) async -> Result<FocusMilestone, DomainError> = { _, _ in .failure(.unknown) }
 }
 
 extension DependencyValues {

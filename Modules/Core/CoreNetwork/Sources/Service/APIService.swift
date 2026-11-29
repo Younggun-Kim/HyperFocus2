@@ -92,7 +92,12 @@ public struct APIService: APIServiceProtocol {
 extension APIEndpoint {
     /// 실제로 보낼 요청을 만든다. 본문은 키를 바꾸지 않고 JSON으로 인코딩한다.
     func urlRequest(baseURL: URL) throws -> URLRequest {
-        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        var url = baseURL.appendingPathComponent(path)
+        if !query.isEmpty {
+            // 순서를 정해 둔다. 같은 요청은 늘 같은 주소가 된다.
+            url.append(queryItems: query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) })
+        }
+        var request = URLRequest(url: url)
         request.httpMethod = method.rawValue
         for (field, value) in NetworkHeader.basic {
             request.setValue(value, forHTTPHeaderField: field)

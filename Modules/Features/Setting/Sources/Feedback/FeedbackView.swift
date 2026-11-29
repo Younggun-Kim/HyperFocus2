@@ -8,10 +8,14 @@ import DesignSystem
 import Domain
 import SwiftUI
 
-struct FeedbackView: View {
+public struct FeedbackView: View {
     @Bindable var store: StoreOf<FeedbackFeature>
 
-    var body: some View {
+    public init(store: StoreOf<FeedbackFeature>) {
+        self.store = store
+    }
+
+    public var body: some View {
         // 키보드가 올라와도 입력 칸이 눌리지 않도록 내용은 스크롤하고, 전송 버튼은 아래에 고정한다.
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
