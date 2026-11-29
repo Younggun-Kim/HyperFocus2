@@ -1,14 +1,301 @@
 import ComposableArchitecture
-import FocusTimer
+import Domain
+import Foundation
 import Testing
+@testable import FocusTimer
 
+/// 테스트 전체가 함께 쓰는 값. `@MainActor` 밖에 두어 UseCase 클로저에서도 읽는다.
+private enum Fixture {
+    static let reading = FocusGoalSuggestion(goal: "Reading", durationSeconds: 1500)
+    static let suggestions = FocusSuggestions(goals: [reading], durations: FocusDuration.defaults)
+    static let session = FocusSession(
+        id: "session-1",
+        goal: "Reading",
+        targetDurationSeconds: 1500,
+        startedAt: Date(timeIntervalSince1970: 1_770_339_600)
+    )
+    static let claimable = FocusSession(
+        id: "claimable-1",
+        actualDurationSeconds: 2764,
+        startedAt: Date(timeIntervalSince1970: 1_770_253_200)
+    )
+}
+
+/// `Result<Void, _>`의 `.success`/`.failure`까지 내려가는 key path는 Swift 6.4.2 컴파일러가 IRGen에서 크래시한다.
+/// 그래서 `\.effect.claimResponse`까지만 맞추고 결과는 상태 변화로 검증한다.
 @MainActor
 struct FocusHomeFeatureTests {
-    @Test func 초기_상태로_만들어진다() {
-        let store = TestStore(initialState: FocusHomeFeature.State()) {
+    private func makeStore(
+        initialState: FocusHomeFeature.State = .init(),
+        dependencies: (inout DependencyValues) -> Void = { _ in }
+    ) -> TestStoreOf<FocusHomeFeature> {
+        TestStore(initialState: initialState) {
             FocusHomeFeature()
+        } withDependencies: {
+            $0.fetchFocusSuggestionsUseCase.execute = { .success(Fixture.suggestions) }
+            $0.fetchClaimableSessionsUseCase.execute = { .success([]) }
+            dependencies(&$0)
+        }
+    }
+
+    /// 추천을 받아 첫 시간이 골라진 상태
+    private var loadedState: FocusHomeFeature.State {
+        var state = FocusHomeFeature.State()
+        state.suggestions = Fixture.suggestions
+        state.selectedDuration = FocusDuration.defaults[0]
+        return state
+    }
+
+    // MARK: - 불러오기
+
+    /// 추천과 되찾을 세션은 동시에 받아서 응답 순서가 정해져 있지 않다. 순서 대신 끝난 상태를 본다.
+    private func loadHome(_ store: TestStoreOf<FocusHomeFeature>) async {
+        store.exhaustivity = .off
+        await store.send(.view(.task))
+        await store.finish()
+        // 받은 액션을 확인한 것으로 넘겨야 `store.state`에 반영된다.
+        await store.skipReceivedActions()
+    }
+
+    @Test func 화면이_보이면_추천을_받고_첫_시간을_고른다() async {
+        let store = makeStore()
+
+        await loadHome(store)
+
+        #expect(store.state.suggestions == Fixture.suggestions)
+        #expect(store.state.selectedDuration == FocusDuration.defaults[0])
+        #expect(store.state.claimable == nil)
+    }
+
+    @Test func 다시_받아도_고른_시간이_목록에_있으면_그대로_둔다() async {
+        var state = loadedState
+        state.selectedDuration = FocusDuration.defaults[2]
+        let store = makeStore(initialState: state)
+
+        await loadHome(store)
+
+        #expect(store.state.selectedDuration == FocusDuration.defaults[2])
+    }
+
+    @Test func 되찾을_세션이_있으면_닫지_않은_첫_세션을_묻는다() async {
+        let dismissed = FocusSession(id: "dismissed", startedAt: Fixture.claimable.startedAt)
+        var state = loadedState
+        state.handledClaimIDs = ["dismissed"]
+        let store = makeStore(initialState: state) {
+            $0.fetchClaimableSessionsUseCase.execute = { .success([dismissed, Fixture.claimable]) }
         }
 
-        #expect(store.state == FocusHomeFeature.State())
+        await loadHome(store)
+
+        #expect(store.state.claimable == Fixture.claimable)
+    }
+
+    @Test func 이미_처리한_세션뿐이면_묻지_않는다() async {
+        var state = loadedState
+        state.handledClaimIDs = ["claimable-1"]
+        let store = makeStore(initialState: state) {
+            $0.fetchClaimableSessionsUseCase.execute = { .success([Fixture.claimable]) }
+        }
+
+        await loadHome(store)
+
+        #expect(store.state.claimable == nil)
+    }
+
+    @Test func 되찾을_세션을_받지_못하면_알리지_않는다() async {
+        let store = makeStore(initialState: loadedState) {
+            $0.fetchClaimableSessionsUseCase.execute = { .failure(.offline) }
+        }
+
+        await loadHome(store)
+
+        #expect(store.state.claimable == nil)
+        #expect(store.state.toast == nil)
+    }
+
+    // MARK: - 목표와 시간
+
+    @Test func 목표_추천을_고르면_목표와_그때_쓴_시간을_고른다() async {
+        let store = makeStore(initialState: loadedState)
+
+        await store.send(.view(.goalSuggestionTapped(Fixture.reading))) {
+            $0.selectedGoal = Fixture.reading
+            $0.goal = "Reading"
+            $0.selectedDuration = FocusDuration.defaults[2]
+        }
+    }
+
+    @Test func 추천의_시간이_목록에_없으면_첫_시간을_고른다() async {
+        var state = loadedState
+        state.selectedDuration = FocusDuration.defaults[3]
+        let store = makeStore(initialState: state)
+        let unknownDuration = FocusGoalSuggestion(goal: "Running", durationSeconds: 1234)
+
+        await store.send(.view(.goalSuggestionTapped(unknownDuration))) {
+            $0.selectedGoal = unknownDuration
+            $0.goal = "Running"
+            $0.selectedDuration = FocusDuration.defaults[0]
+        }
+    }
+
+    @Test func 목표를_고친_뒤에는_추천을_고른_상태가_풀린다() async {
+        var state = loadedState
+        state.selectedGoal = Fixture.reading
+        state.goal = "Reading"
+        let store = makeStore(initialState: state)
+
+        await store.send(.view(.goalChanged("Reading a book"))) {
+            $0.goal = "Reading a book"
+            $0.selectedGoal = nil
+        }
+    }
+
+    @Test func 목표가_너무_길면_받지_않고_알린다() async {
+        let store = makeStore(initialState: loadedState)
+        let tooLong = String(repeating: "a", count: FocusSessionStart.maxGoalLength + 1)
+
+        await store.send(.view(.goalChanged(tooLong))) {
+            $0.toast = "Goal can be up to 60 characters."
+        }
+        await store.send(.view(.toastDismissed)) {
+            $0.toast = nil
+        }
+    }
+
+    @Test func 시간을_고른다() async {
+        let store = makeStore(initialState: loadedState)
+
+        await store.send(.view(.durationTapped(FocusDuration.defaults[1]))) {
+            $0.selectedDuration = FocusDuration.defaults[1]
+        }
+    }
+
+    // MARK: - 시작
+
+    @Test func 시작하면_목표와_시간을_보내고_sessionStarted_delegate를_보낸다() async {
+        let received = LockIsolated<FocusSessionStart?>(nil)
+        var state = loadedState
+        state.goal = "  Reading  "
+        let store = makeStore(initialState: state) {
+            $0.startFocusSessionUseCase.execute = { request in
+                received.setValue(request)
+                return .success(Fixture.session)
+            }
+        }
+
+        await store.send(.view(.startTapped)) {
+            $0.isStarting = true
+        }
+        await store.receive(\.effect.startResponse.success) {
+            $0.isStarting = false
+            $0.startedSession = Fixture.session
+        }
+        await store.receive(\.delegate.sessionStarted, Fixture.session)
+        #expect(received.value == FocusSessionStart(goal: "Reading", targetDurationSeconds: 300))
+    }
+
+    @Test func 시작_응답을_기다리는_동안_다시_눌러도_보내지_않는다() async {
+        var state = loadedState
+        state.isStarting = true
+        let store = makeStore(initialState: state)
+
+        await store.send(.view(.startTapped))
+    }
+
+    @Test func 이미_시작한_세션이_있으면_다시_시작하지_않고_알린다() async {
+        var state = loadedState
+        state.startedSession = Fixture.session
+        let store = makeStore(initialState: state)
+
+        await store.send(.view(.startTapped)) {
+            $0.toast = "Your focus session has already started."
+        }
+    }
+
+    @Test func 시간을_고르지_않았으면_시작하지_않고_알린다() async {
+        let store = makeStore()
+
+        await store.send(.view(.startTapped)) {
+            $0.toast = "Please select a focus time."
+        }
+    }
+
+    @Test func 시작에_실패하면_토스트로_알린다() async {
+        let store = makeStore(initialState: loadedState) {
+            $0.startFocusSessionUseCase.execute = { _ in .failure(.offline) }
+        }
+
+        await store.send(.view(.startTapped)) {
+            $0.isStarting = true
+        }
+        await store.receive(\.effect.startResponse.failure) {
+            $0.isStarting = false
+            $0.toast = "Please check your internet connection."
+        }
+    }
+
+    @Test func 시작이_취소되면_알리지_않는다() async {
+        let store = makeStore(initialState: loadedState) {
+            $0.startFocusSessionUseCase.execute = { _ in .failure(.cancelled) }
+        }
+
+        await store.send(.view(.startTapped)) {
+            $0.isStarting = true
+        }
+        await store.receive(\.effect.startResponse.failure) {
+            $0.isStarting = false
+        }
+    }
+
+    // MARK: - 되찾기
+
+    @Test func 되찾으면_세션을_보내고_기록에_남았다고_알린다() async {
+        let received = LockIsolated<FocusSession.ID?>(nil)
+        var state = loadedState
+        state.claimable = Fixture.claimable
+        let store = makeStore(initialState: state) {
+            $0.claimFocusSessionUseCase.execute = { id in
+                received.setValue(id)
+                return .success(())
+            }
+        }
+
+        await store.send(.view(.claimSaveTapped)) {
+            $0.claimable = nil
+            $0.handledClaimIDs = ["claimable-1"]
+        }
+        await store.receive(\.effect.claimResponse) {
+            $0.toast = "Saved to your log."
+        }
+        #expect(received.value == "claimable-1")
+    }
+
+    @Test func 되찾기에_실패하면_토스트로_알린다() async {
+        var state = loadedState
+        state.claimable = Fixture.claimable
+        let store = makeStore(initialState: state) {
+            $0.claimFocusSessionUseCase.execute = { _ in .failure(.unknown) }
+        }
+
+        await store.send(.view(.claimSaveTapped)) {
+            $0.claimable = nil
+            $0.handledClaimIDs = ["claimable-1"]
+        }
+        // 남기지 못했으니 다음에 다시 묻도록 기억을 지운다.
+        await store.receive(\.effect.claimResponse) {
+            $0.handledClaimIDs = []
+            $0.toast = "Please try again in a moment."
+        }
+    }
+
+    @Test func 되찾지_않기로_닫은_세션은_기억해_둔다() async {
+        var state = loadedState
+        state.claimable = Fixture.claimable
+        let store = makeStore(initialState: state)
+
+        await store.send(.view(.claimDismissed)) {
+            $0.claimable = nil
+            $0.handledClaimIDs = ["claimable-1"]
+        }
     }
 }
