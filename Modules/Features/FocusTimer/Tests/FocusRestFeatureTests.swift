@@ -165,6 +165,17 @@ struct FocusRestFeatureTests {
         }
     }
 
+    @Test(arguments: [
+        ("Reading", "Continue focusing on\n\"Reading\"?"),
+        ("", "Ready to focus again?"),
+        (nil, "Ready to focus again?"),
+    ])
+    func 목표를_적었으면_그_목표로_묻고_아니면_목표_없이_묻는다(goal: String?, expected: String) throws {
+        let alert = AlertState<FocusRestFeature.Alert>.restCompleted(goal: goal)
+
+        #expect(String(state: try #require(alert.message)) == expected)
+    }
+
     // MARK: - 끝내기
 
     @Test func 건너뛰면_서버에_알리고_건너뛴_것을_알린다() async {

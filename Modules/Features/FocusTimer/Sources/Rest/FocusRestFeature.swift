@@ -294,7 +294,7 @@ extension AlertState where Action == FocusRestFeature.Alert {
             if let goal, !goal.isEmpty {
                 TextState("Continue focusing on\n\"\(goal)\"?")
             } else {
-                TextState("Continue focusing?")
+                TextState("Ready to focus again?")
             }
         }
     }
