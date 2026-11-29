@@ -20,7 +20,7 @@ extension CheckAppUpdateUseCase: DependencyKey {
         execute: {
             @Dependency(\.appVersionRepository) var appVersionRepository
 
-            return await appVersionRepository.checkUpdate()
+            return await appVersionRepository.fetchAppUpdate()
         }
     )
     public static let testValue = Self()

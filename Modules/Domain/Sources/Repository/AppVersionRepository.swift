@@ -6,7 +6,7 @@ import DependenciesMacros
 @DependencyClient
 public struct AppVersionRepository: Sendable {
     /// 설치된 버전을 서버에 보내 업데이트 정책을 받는다.
-    public var checkUpdate: @Sendable () async -> Result<AppUpdate, DomainError> = { .failure(.unknown) }
+    public var fetchAppUpdate: @Sendable () async -> Result<AppUpdate, DomainError> = { .failure(.unknown) }
 }
 
 extension DependencyValues {
@@ -19,6 +19,6 @@ extension DependencyValues {
 extension AppVersionRepository: TestDependencyKey {
     public static let testValue = Self()
     public static let previewValue = Self(
-        checkUpdate: { .success(.upToDate) }
+        fetchAppUpdate: { .success(.upToDate) }
     )
 }

@@ -70,7 +70,7 @@ extension AuthRepository: @retroactive DependencyKey {
                 }
                 return result
             },
-            sessionExpired: sessionExpired,
+            observeSessionExpired: sessionExpired,
         )
     }
 }

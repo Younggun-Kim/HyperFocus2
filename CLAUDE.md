@@ -131,7 +131,6 @@ tuist test --device "iPhone 17 Pro" --no-selective-testing   # CI와 같은 전�
 - 포맷은 Xcode에 포함된 `swift format`, 설정은 저장소 루트의 `.swift-format` 하나로 둔다.
 - `App/Configs/Secrets.xcconfig`를 gitignore하고 각 xcconfig에서 `#include? "Secrets.xcconfig"`로 포함한다. CI는 GitHub Secrets로 이 파일을 만든다.
 - Tuist 원격 캐시(`Tuist.swift`의 `fullHandle`)로 CI와 로컬이 같은 바이너리 캐시를 공유한다.
-- 기존 Repository 메서드를 이름 규칙에 맞춘다: `AuthRepository.sessionExpired` → `observeSessionExpired`. `AppVersionRepository.checkUpdate`는 상태를 바꾸지 않으니 `fetchUpdate`로 바꿀지 검토한다.
 
 **CI로 강제하기** (리뷰에 기대는 규칙을 검사로 옮긴다)
 

@@ -19,7 +19,7 @@ enum DataNetwork {
             },
             onSessionExpired: {
                 Logger.data.notice("세션 만료: refresh token이 거절됐다")
-                // `AuthRepository.sessionExpired` → `ObserveSessionExpiredUseCase` → RootFeature로 간다.
+                // `AuthRepository.observeSessionExpired` → `ObserveSessionExpiredUseCase` → RootFeature로 간다.
                 sessionExpiry.notify()
             }
         )

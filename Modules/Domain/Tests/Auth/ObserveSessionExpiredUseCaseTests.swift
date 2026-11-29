@@ -8,7 +8,7 @@ struct ObserveSessionExpiredUseCaseTests {
         let (stream, continuation) = AsyncStream<Void>.makeStream()
 
         let events = withDependencies {
-            $0.authRepository.sessionExpired = { stream }
+            $0.authRepository.observeSessionExpired = { stream }
         } operation: {
             ObserveSessionExpiredUseCase.liveValue.execute()
         }
