@@ -29,9 +29,11 @@ HyperFocus는 집중 타이머 iOS 앱이다. 이 저장소는 앱을 Tuist 기�
 App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ──→ Alamofire
  │         ├──→ BaseFeature ──→ Domain
  │         ├──→ Util
- │         └──→ DesignSystem
+ │         ├──→ DesignSystem
+ │         └──→ WidgetShared ←── Widget (앱 확장. App이 번들에 넣는다)
  ├──→ Domain (RootFeature가 UseCase를 쓴다)
- └──→ Data   (App만 Data를 링크하고 DataModule.bootstrap() 호출)
+ ├──→ Data   (App만 Data를 링크하고 DataModule.bootstrap() 호출)
+ └──→ WidgetShared (위젯이 앱을 여는 주소를 읽는다)
 ```
 
 | 모듈 | 역할 | 의존할 수 있는 대상 | 쓸 수 있는 곳 | 세부 규칙 |
@@ -44,6 +46,8 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 | CoreNetwork | 통신 공통 코드 (`APIService`, `APIEndpoint`, 토큰 갱신) | Alamofire | Data | `Modules/Core/CoreNetwork/CLAUDE.md` |
 | Util | 순수 유틸리티 | 없음 | 모든 모듈 | - |
 | DesignSystem | 공통 UI 리소스와 컴포넌트 (`Resources/`의 에셋, `DesignSystemAsset` 접근자) | 없음 | Feature, App | - |
+| WidgetShared | 앱과 위젯 확장이 함께 쓰는 것 (위젯 상태 `FocusWidgetState`, App Group 저장소 `FocusWidgetStore`, Live Activity 속성, 딥링크 `FocusDeepLink`) | 없음 | Feature, App, Widget | - |
+| Widget | 홈 화면 위젯과 Live Activity (앱 확장 `HyperFocusWidget`, `Widget/`) | WidgetShared | App이 번들에 넣는다 | - |
 
 ## 아키텍처 규칙
 
@@ -51,6 +55,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 - 화면 이동은 부모 Reducer가 자식의 delegate 액션으로 처리한다.
 - **Repository를 추가하면 `DataModule.bootstrap()`에 반드시 등록한다.** 빠뜨려도 컴파일은 통과하고 런타임에 실패한다.
 - 서버와 맞추는 사용자 데이터는 **기기에 남긴 값을 기준**으로 둔다(로컬 우선). Repository가 기기에 먼저 쓰고 서버와 동기화하며, 보내지 못한 변경은 남겨 두었다가 다음 동기화에서 보낸다. Feature는 `ObserveXxxUseCase`로 값을 구독하고 출처를 알지 않는다. 언제 동기화할지는 App의 `RootFeature`가 정한다. 사례는 기기 설정(`SettingRepository`)과 집중 세션 완료(`FocusSessionRepository.completeSession`)다.
+- 위젯 확장은 앱의 계층(Feature, Domain, Data)을 링크하지 않는다. 앱이 App Group 저장소에 남긴 상태만 읽어 그리고, 누르면 딥링크(`hyperfocus://focus/...`)로 앱을 연다. 상태를 남기는 일은 기기 기능이라 Feature의 Client(`FocusWidgetClient`)가 하고, 딥링크와 홈 화면 Quick Action은 App의 `RootFeature`가 받는다.
 - 에러는 계층을 넘을 때마다 받는 쪽의 언어로 바꾼다: `APIError`(CoreNetwork) → Domain 에러(Data에서 변환, 원본 로깅) → 화면 상태와 사용자 문구(Feature). 계층 사이에서는 던지지 않고 `Result`로 돌려준다(CoreNetwork는 `Result<_, APIError>`, Repository·UseCase 포트는 `Result<_, DomainError>`). 세션 만료는 앱 전역 이벤트로 App의 `RootFeature`가 처리한다.
 
 | 로직 | 위치 |

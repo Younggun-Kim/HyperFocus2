@@ -9,6 +9,7 @@ import BaseFeature
 import ComposableArchitecture
 import Domain
 import Foundation
+import WidgetShared
 
 @Reducer
 public struct FocusSessionDetailFeature {
@@ -183,6 +184,7 @@ public struct FocusSessionDetailFeature {
     @Dependency(\.claimReviewPromptUseCase) var claimReviewPromptUseCase
     @Dependency(\.audioPlayer) var audioPlayer
     @Dependency(\.systemPrompt) var systemPrompt
+    @Dependency(\.focusWidget) var focusWidget
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date.now) var now
 
@@ -190,6 +192,7 @@ public struct FocusSessionDetailFeature {
         case timer
         case fetchSounds
         case backgroundSound
+        case widget
     }
 
     public init() {}
@@ -379,6 +382,7 @@ public struct FocusSessionDetailFeature {
                 thenRest ? .restRequested(state.session, outcome) : .completed(outcome)
             return .run { [satisfaction = state.satisfaction] send in
                 await audioPlayer.stopAll()
+                await focusWidget.update(.ready)
                 // 서버 기록에 남은 세션만 좋은 경험으로 센다.
                 if outcome == .recorded {
                     await askAfterCompletion(satisfaction)
@@ -389,6 +393,7 @@ public struct FocusSessionDetailFeature {
         case let .abandonResponse(reason, .success):
             return .run { send in
                 await audioPlayer.stopAll()
+                await focusWidget.update(.ready)
                 await send(.delegate(.abandoned(reason)))
             }
 
@@ -416,7 +421,8 @@ public struct FocusSessionDetailFeature {
                 }
             }
             .cancellable(id: CancelID.timer, cancelInFlight: true),
-            syncBackgroundSound(state)
+            syncBackgroundSound(state),
+            updateWidget(state)
         )
     }
 
@@ -428,7 +434,7 @@ public struct FocusSessionDetailFeature {
         state.endDate = nil
         state.alert = nil
         // 보고는 알람과 나란히 보낸다. 알람이 끝나기를 기다리다 앱이 내려가면 보내지 못한다.
-        return .merge(.cancel(id: CancelID.timer), ringAlarm(state), showTimeUp(&state))
+        return .merge(.cancel(id: CancelID.timer), ringAlarm(state), updateWidget(state), showTimeUp(&state))
     }
 
     /// 시간이 다 됐다. 완료 시트를 띄우고 완주를 바로 보고한다.
@@ -463,10 +469,23 @@ public struct FocusSessionDetailFeature {
         return .merge(
             .cancel(id: CancelID.timer),
             syncBackgroundSound(state),
+            updateWidget(state),
             .run { [id = state.session.id] _ in
                 _ = await pauseFocusSessionUseCase.execute(id)
             }
         )
+    }
+
+    // MARK: - 위젯
+
+    /// 홈 화면 위젯과 Live Activity를 타이머에 맞춘다. 세션이 끝나 화면을 닫을 때는 `ready`로 돌린다.
+    private func updateWidget(_ state: State) -> Effect<Action> {
+        let widgetState = state.widgetState(now: now)
+        return .run { _ in
+            await focusWidget.update(widgetState)
+        }
+        // 시작과 멈춤이 겹치면 마지막 것만 남긴다.
+        .cancellable(id: CancelID.widget, cancelInFlight: true)
     }
 
     // MARK: - 소리
@@ -623,5 +642,16 @@ public struct FocusSessionDetailFeature {
         .run { [id = state.session.id, seconds = state.elapsedSeconds] _ in
             _ = await recordFocusProgressUseCase.execute(id, seconds)
         }
+    }
+}
+
+private extension FocusSessionDetailFeature.State {
+    /// 타이머가 돌면 카운트다운, 시간이 다 됐으면 완료, 그 밖에는 멈춤이다.
+    func widgetState(now: Date) -> FocusWidgetState {
+        let session = FocusWidgetSession(id: session.id, goal: session.goal, totalSeconds: totalSeconds)
+        if let endDate {
+            return .countingDown(session, endDate: endDate)
+        }
+        return remainingSeconds == 0 ? .completed(at: now) : .paused(session, remainingSeconds: remainingSeconds)
     }
 }

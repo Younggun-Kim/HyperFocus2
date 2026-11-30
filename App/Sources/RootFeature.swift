@@ -6,6 +6,7 @@ import Setting
 import Survey
 import Domain
 import Foundation
+import WidgetShared
 
 
 @Reducer
@@ -58,6 +59,8 @@ struct RootFeature {
         var pendingUpdate: AppUpdate?
         /// 앱을 켠 뒤 진행 중인 집중 세션을 찾아봤다. 켤 때 한 번만 찾는다.
         var isFocusRestoreChecked = false
+        /// 위젯이나 Quick Action이 바로 시작해 달라고 했다. 메인으로 넘어가면 시작한다.
+        var hasPendingQuickStart = false
         @Presents var alert: AlertState<Alert>?
         /// 진행 중인 집중 화면이나 휴식 화면. 있는 동안 메인 위를 덮는다.
         @Presents var focus: Focus.State?
@@ -99,6 +102,8 @@ struct RootFeature {
             case tabSelected(Tab)
             /// 앱이 다시 활성 상태가 됐다.
             case sceneActivated
+            /// 위젯, Live Activity, 홈 화면 Quick Action이 앱을 열었다.
+            case urlOpened(URL)
         }
 
         /// UseCase 응답.
@@ -127,6 +132,7 @@ struct RootFeature {
 
     enum CancelID {
         case signIn
+        case restoreFocus
     }
 
     var body: some ReducerOf<Self> {
@@ -231,6 +237,11 @@ struct RootFeature {
         .ifLet(\.$alert, action: \.alert)
         .ifLet(\.$focus, action: \.focus)
         .ifLet(\.$feedback, action: \.feedback) { FeedbackFeature() }
+
+        // 스플래시가 끝나는 길이 여럿이라, 미뤄 둔 빠른 시작은 액션마다 메인에 들어왔는지 보고 시작한다.
+        Reduce { state, _ in
+            startPendingQuickStart(&state)
+        }
     }
 
     // MARK: - View
@@ -258,7 +269,25 @@ struct RootFeature {
         case let .tabSelected(tab):
             state.selectedTab = tab
             return .none
+
+        case let .urlOpened(url):
+            // 진행 중인 세션을 보여 달라는 주소(`detail`)는 앱이 열리는 것으로 충분하다.
+            if FocusDeepLink(url: url) == .start {
+                state.hasPendingQuickStart = true
+            }
+            return .none
         }
+    }
+
+    /// 마지막으로 쓴 목표와 시간으로 세션을 바로 시작한다. 집중 화면이나 휴식 화면이 떠 있으면 그대로 둔다.
+    private func startPendingQuickStart(_ state: inout State) -> Effect<Action> {
+        guard state.hasPendingQuickStart, !state.isLaunching else { return .none }
+        state.hasPendingQuickStart = false
+        guard state.focus == nil else { return .none }
+        state.selectedTab = .timer
+        // 새로 시작하기로 했으니 하던 세션을 찾아 띄우지 않는다. 남은 세션은 시작하면서 정리된다.
+        state.isFocusRestoreChecked = true
+        return .merge(.cancel(id: CancelID.restoreFocus), .send(.timer(.quickStartRequested)))
     }
 
     // MARK: - Effect
@@ -343,6 +372,7 @@ struct RootFeature {
             guard case let .success(session) = await fetchCurrentFocusSessionUseCase.execute() else { return }
             await send(.effect(.focusSessionRestored(session)))
         }
+        .cancellable(id: CancelID.restoreFocus)
     }
 
     /// 결과는 기다리지 않는다. 보내지 못한 것은 기기에 남아 다음 활성화 때 다시 보낸다.

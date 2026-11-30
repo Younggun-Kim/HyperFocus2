@@ -1,6 +1,7 @@
 import ComposableArchitecture
 import Domain
 import Foundation
+import WidgetShared
 @testable import FocusTimer
 
 extension DependencyValues {
@@ -31,6 +32,17 @@ extension AudioPlayerClient {
             stopBackground: { events.withValue { $0.append("stopBackground") } },
             playAlarm: { file in events.withValue { $0.append("playAlarm:\(file.lastPathComponent)") } },
             stopAll: { events.withValue { $0.append("stopAll") } }
+        )
+    }
+}
+
+extension FocusWidgetClient {
+    /// 알린 상태를 순서대로 `states`에 남긴다.
+    static func recording(to states: LockIsolated<[FocusWidgetState]>) -> Self {
+        Self(
+            update: { state in states.withValue { $0.append(state) } },
+            rememberQuickStart: { _ in },
+            quickStart: { FocusQuickStart() }
         )
     }
 }

@@ -34,6 +34,9 @@ struct RootView: View {
                 store.send(.view(.sceneActivated))
             }
         }
+        .onOpenURL { url in
+            store.send(.view(.urlOpened(url)))
+        }
     }
 
     private var main: some View {

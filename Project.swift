@@ -20,6 +20,24 @@ let project = Project(
                     ],
                     "CFBundleDisplayName": "$(APP_DISPLAY_NAME)",
                     "API_BASE_URL": "$(API_BASE_URL)",
+                    "APP_GROUP_ID": "$(APP_GROUP_ID)",
+                    "NSSupportsLiveActivities": true,
+                    // 위젯과 Live Activity가 앱을 여는 주소 (`FocusDeepLink`)
+                    "CFBundleURLTypes": [
+                        [
+                            "CFBundleURLName": .string(Module.bundleIdPrefix),
+                            "CFBundleURLSchemes": ["hyperfocus"],
+                        ],
+                    ],
+                    // 홈 화면 Quick Action. type은 `FocusDeepLink.startShortcutType`과 같아야 한다.
+                    "UIApplicationShortcutItems": [
+                        [
+                            "UIApplicationShortcutItemType": "com.hyperfocus.quickaction.startfocus",
+                            "UIApplicationShortcutItemTitle": "Start Focus",
+                            "UIApplicationShortcutItemSubtitle": "Begin a focus session",
+                            "UIApplicationShortcutItemIconSymbolName": "timer",
+                        ],
+                    ],
                 ]
             ),
             buildableFolders: [
@@ -38,7 +56,42 @@ let project = Project(
                 .target(name: "Survey"),
                 .target(name: "Domain"),
                 .target(name: "Data"),
+                .target(name: "WidgetShared"),
+                .target(name: "HyperFocusWidget"),
                 .external(name: "ComposableArchitecture"),
+            ],
+            settings: .settings(
+                configurations: [
+                    .debug(name: .debug, xcconfig: "./App/Configs/Debug.xcconfig"),
+                    .release(name: .release, xcconfig: "./App/Configs/Release.xcconfig"),
+                ]
+            ),
+        ),
+        // 홈 화면 위젯과 Live Activity. 앱과는 App Group 저장소(WidgetShared)로만 이어진다.
+        .target(
+            name: "HyperFocusWidget",
+            destinations: .iOS,
+            product: .appExtension,
+            bundleId: "\(Module.bundleIdPrefix).widget",
+            deploymentTargets: Module.deploymentTargets,
+            infoPlist: .extendingDefault(
+                with: [
+                    "CFBundleDisplayName": "$(APP_DISPLAY_NAME)",
+                    "APP_GROUP_ID": "$(APP_GROUP_ID)",
+                    "NSExtension": [
+                        "NSExtensionPointIdentifier": "com.apple.widgetkit-extension",
+                    ],
+                ]
+            ),
+            buildableFolders: [
+                "./Widget/Sources",
+                "./Widget/Resources",
+            ],
+            entitlements: .dictionary([
+                "com.apple.security.application-groups": ["$(APP_GROUP_ID)"],
+            ]),
+            dependencies: [
+                .target(name: "WidgetShared"),
             ],
             settings: .settings(
                 configurations: [
@@ -65,6 +118,7 @@ let project = Project(
                 .target(name: "Setting"),
                 .target(name: "Survey"),
                 .target(name: "Domain"),
+                .target(name: "WidgetShared"),
                 .external(name: "ComposableArchitecture"),
             ]
         ),
@@ -94,6 +148,7 @@ let project = Project(
             .target(name: "Domain"),
             .target(name: "Util"),
             .target(name: "DesignSystem"),
+            .target(name: "WidgetShared"),
         ]
     )
     + Target.feature(
@@ -182,6 +237,15 @@ let project = Project(
         .module(
             name: "Util",
             path: "./Modules/Core/Util"
+        ),
+        // 앱과 위젯 확장이 함께 쓰는 상태, 저장소, 주소
+        .module(
+            name: "WidgetShared",
+            path: "./Modules/Core/WidgetShared"
+        ),
+        .moduleTests(
+            name: "WidgetShared",
+            path: "./Modules/Core/WidgetShared"
         ),
         .module(
             name: "CoreNetwork",

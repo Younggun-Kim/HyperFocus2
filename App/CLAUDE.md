@@ -11,6 +11,8 @@
 - 세션 만료는 `RootFeature`가 `ObserveSessionExpiredUseCase`의 `AsyncStream`을 `.task`에서 구독해서 로그아웃과 같은 흐름(계정 비우기 → 타이머 탭 → 익명 로그인)으로 보낸다. 개별 Feature에서 처리하지 않는다.
 - 로컬 우선 데이터의 동기화 시점은 `RootFeature`가 정한다. 지금은 기기 설정을 프로필을 받았을 때(로그인 직후, 계정이 바뀐 뒤)와 로그인된 채로 앱이 다시 활성화될 때 `SyncSettingUseCase`로 맞춘다. 결과는 기다리지 않는다. 서버에 보내지 못한 집중 세션 완료도 같은 시점에 `SyncFocusCompletionsUseCase`로 보낸다.
 - 세션 도중 앱이 꺼졌을 때의 복원도 `RootFeature`가 한다. 앱을 켠 뒤 처음 프로필을 받았을 때 한 번 `FetchCurrentFocusSessionUseCase`로 찾고, 있으면 `RootFeature.Focus`로 띄운다. 응답을 기다리며 메인 진입을 막지 않는다.
+- 위젯·Live Activity의 딥링크는 `RootView`의 `onOpenURL`이, 홈 화면 Quick Action은 `SceneDelegate`가 받아 둘 다 `urlOpened`로 보낸다(Quick Action은 `onOpenURL`로 오지 않는다). 바로 시작해 달라는 주소(`FocusDeepLink.start`)면 타이머 탭으로 옮기고 홈에 `quickStartRequested`를 보낸다. 스플래시 도중이면 메인으로 넘어간 뒤에 보내고, 집중 흐름이 떠 있으면 보내지 않는다. 이때는 하던 세션의 복원을 하지 않는다.
+- Quick Action 항목은 `Project.swift`의 `UIApplicationShortcutItems`에, URL scheme은 `CFBundleURLTypes`에 있다.
 
 ## 설정과 비밀값
 

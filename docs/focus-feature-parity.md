@@ -5,14 +5,14 @@
 | | 저장소 | 기준 커밋 | 살펴본 범위 |
 | --- | --- | --- | --- |
 | 원본 | `../HyperFocus` | `37563e6` (2026-11-30) | `Features/FocusFeature`, `FocusUseCase`, `AppFeature`·`MainFeature`의 Focus 연결부 |
-| 리팩터링 | 이 저장소 | `feat/focus-offline-session-upload` (2026-11-30) | `Modules/Features/FocusTimer`, `Modules/Features/Survey`, Domain·Data의 Focus·Survey 코드, `App/Sources/RootFeature.swift` |
+| 리팩터링 | 이 저장소 | `feat/focus-widget-live-activity` (2026-11-30) | `Modules/Features/FocusTimer`, `Modules/Features/Survey`, Domain·Data의 Focus·Survey 코드, `App/Sources`, `Widget`, `Modules/Core/WidgetShared` |
 
 혼자 하는 집중 세션만 다룬다. BodyDoubling, 온보딩, 기록 탭, 설정은 범위 밖이다.
-코드를 읽어 대조했고, 앱을 실행해 확인하지는 않았다.
+코드를 읽어 대조했다. 실행해 확인한 것은 해당 메모에 적었다.
 
 ## 요약
 
-**50개 중 44개 구현, 5개 미구현, 1개 제외.**
+**50개 중 48개 구현, 1개 미구현, 1개 제외.**
 
 | 영역 | 전체 | ✅ 구현 | 🟡 부분 | ❌ 미구현 | ➖ 제외 |
 | --- | :-: | :-: | :-: | :-: | :-: |
@@ -20,20 +20,13 @@
 | 2. 집중 화면 (타이머) | 13 | 12 | 0 | 0 | 1 |
 | 3. 세션 끝내기 | 12 | 12 | 0 | 0 | 0 |
 | 4. 휴식 | 4 | 4 | 0 | 0 | 0 |
-| 5. 앱·시스템 연동 | 7 | 2 | 0 | 5 | 0 |
-| **합계** | **50** | **44** | **0** | **5** | **1** |
+| 5. 앱·시스템 연동 | 7 | 6 | 0 | 1 | 0 |
+| **합계** | **50** | **48** | **0** | **1** | **1** |
 
 제외는 원본에 있지만 리팩터링에서는 만들지 않기로 한 항목이다.
 
-> 세션을 시작하고, 집중하고, 쉬고, 기록에 남기거나 그만두는 **앱 안의 흐름은 끝났다.**
-> 남은 것은 앱 밖과 이어지는 기능이다: 위젯·Live Activity, 계측.
-
-남은 기능을 덩어리로 묶으면 다음과 같다.
-
-| 덩어리 | 포함 항목 | 새로 필요한 것 |
-| --- | --- | --- |
-| 위젯·Live Activity·빠른 시작 | 5-3, 5-4, 5-5, 5-7 | 위젯 타깃, App Group, 딥링크(URL scheme) |
-| 계측 | 5-2 | 분석 도구 결정(Amplitude 미도입) |
+> 앱 안의 흐름과, 앱 밖과 이어지는 위젯 · Live Activity · 빠른 시작까지 끝났다.
+> 남은 것은 계측(5-2) 하나다. 분석 도구를 먼저 정해야 한다(Amplitude 미도입).
 
 ---
 
@@ -150,16 +143,38 @@
 | --- | --- | :-: | --- |
 | 5-1 | 앱을 켰을 때 진행 중인 세션이 있으면 집중 화면으로 복원 | ✅ | `FetchCurrentFocusSessionUseCase`, `RootFeature.restoreFocusSession`. 아래 참고 |
 | 5-2 | 계측 이벤트 (시작 · 일시 정지 · 완료 · 포기 · 공유 등 Amplitude) | ❌ | 분석 도구를 아직 들이지 않았다 |
-| 5-3 | Live Activity (남은 시간, 일시 정지 상태) | ❌ | |
-| 5-4 | 홈 화면 위젯 상태 갱신 (카운트다운, 완료, 마지막 세션 값) | ❌ | 위젯 타깃이 없다 |
-| 5-5 | 위젯 딥링크로 빠른 시작 (`hyperfocus://focus/start`) | ❌ | |
+| 5-3 | Live Activity (남은 시간, 일시 정지 상태) | ✅ | `FocusWidgetClient`, `Widget/Sources/FocusLiveActivity.swift`, `FocusActivityAttributes`. 아래 참고 |
+| 5-4 | 홈 화면 위젯 상태 갱신 (카운트다운, 완료, 마지막 세션 값) | ✅ | `HyperFocusWidget` 타깃(`Widget/`), `FocusWidgetState`, `FocusWidgetStore`. 아래 참고 |
+| 5-5 | 위젯 딥링크로 빠른 시작 (`hyperfocus://focus/start`) | ✅ | `FocusDeepLink`, `RootFeature`의 `urlOpened`, `FocusHomeFeature`의 `quickStartRequested`. 아래 참고 |
 | 5-6 | 기기에 남은 완료를 계정 준비 · 앱 활성화 때 전송 | ✅ | `RootFeature.syncFocusCompletions` |
-| 5-7 | 홈 화면 Quick Action "Start Focus"로 빠른 시작 | ❌ | AppDelegate · SceneDelegate가 없다. 5-5와 같은 시작 경로를 쓴다 |
+| 5-7 | 홈 화면 Quick Action "Start Focus"로 빠른 시작 | ✅ | `App/Sources/AppDelegate.swift`(`SceneDelegate`), `Project.swift`의 `UIApplicationShortcutItems`. 5-5와 같은 시작 경로를 쓴다 |
 
 **5-1 메모.** 원본은 로그인 전에 세션을 찾고, 있으면 스플래시에서 곧바로 집중 화면으로 갔다.
 리팩터링은 앱을 켠 뒤 처음 프로필을 받았을 때 한 번 찾는다. 응답을 기다리느라 메인 진입을 늦추지 않으므로, 느리면 홈이 먼저 보이고 집중 화면이 그 위에 뜬다.
 기기에 남은 완료를 먼저 보내고 찾는다. 보내지 못한 완료가 남으면 끝낸 세션이 다시 열릴 수 있어 복원하지 않는다.
 복원한 세션은 타이머를 돌리며 서버에 다시 시작을 알린다(`FocusSessionDetailFeature.State.isRestored`). 원본은 집중 화면에 들어올 때마다 알렸다.
+
+**5-3 · 5-4 메모.** 집중 화면이 타이머를 시작하고, 멈추고, 시간이 다 되고, 세션을 끝낼 때마다 `FocusWidgetClient.update`로 상태 하나(`FocusWidgetState`)를 알린다.
+Client는 그 값을 App Group 저장소(`FocusWidgetStore`)에 남기고, 위젯을 다시 그리게 하고, Live Activity를 맞춘다. 위젯 확장은 저장소만 읽는다.
+원본과 다른 점:
+
+- 위젯의 남은 시간은 시스템이 줄여 그린다(`Text(timerInterval:)`). 원본은 1초마다 타임라인 항목을 하나씩 만들었다(60분이면 3,600개).
+- 앱이 꺼져 상태를 바꾸지 못해도 끝나는 시각이 지나면 위젯이 완료로, 조금 뒤 준비로 넘어간다. 원본은 `00:00`에 머물렀다.
+- 준비 상태의 중간 위젯은 눌렀을 때 시작할 목표와 시간(마지막으로 시작한 세션의 값)을 보여 준다. 원본은 `Reading Book` · `25:00`으로 고정이었다. 목표를 적지 않았으면 `Focus`로 보인다.
+- 세션이 진행 중일 때 위젯을 누르면 앱을 열기만 한다(`focus/detail`). 원본은 항상 `focus/start`였다.
+- Live Activity의 진행 막대가 타이머와 함께 찬다. 원본은 마지막으로 알린 값에 머물렀다.
+- 다른 세션의 Live Activity가 남아 있으면 끝내고 새로 띄운다.
+- Xcode 템플릿 그대로 남아 있던 제어 센터 컨트롤(`AppWidgetControl`)과 설정 인텐트(`AppIntent`)는 옮기지 않았다. 아무 일도 하지 않는 코드였다.
+
+**5-5 · 5-7 메모.** 위젯과 Quick Action은 같은 주소로 들어와 `RootFeature`가 홈에 `quickStartRequested`를 보낸다. 홈은 마지막으로 시작한 세션의 목표와 시간으로 시작한다(`FocusWidgetClient.quickStart`).
+스플래시 도중에 들어오면 메인으로 넘어간 뒤에 시작한다. 집중 화면이나 휴식 화면이 떠 있으면 시작하지 않는다.
+원본과 다른 점:
+
+- 한 번도 시작하지 않았으면 목표 없이 25분으로 시작한다. 원본은 `Reading Book`으로 시작했다.
+- 서버에 남은 세션의 정리, 오프라인 시작은 홈에서 시작할 때와 같다(`StartFocusSessionUseCase`). 원본은 이 경로에만 따로 정리 코드가 있었다.
+- 빠른 시작으로 켠 앱은 하던 세션을 복원하지 않는다(5-1). 새로 시작하면서 남은 세션이 정리된다.
+- 앱이 켜져 있을 때 누른 Quick Action도 받는다. 원본은 앱이 꺼져 있을 때만 받았다.
+- Quick Action 항목을 Info.plist에 둔다. 원본은 앱을 켤 때 코드로 등록해, 설치하고 한 번 켜기 전에는 보이지 않았다.
 
 ---
 
@@ -182,5 +197,4 @@
 
 ## 제안하는 순서
 
-1. **위젯 · Live Activity · 빠른 시작 (5-3 ~ 5-5, 5-7).** 타깃과 App Group 설정이 먼저 필요하다.
-2. **계측 (5-2).** 분석 도구를 먼저 정해야 한다.
+1. **계측 (5-2).** 분석 도구를 먼저 정해야 한다.
