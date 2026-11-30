@@ -33,16 +33,6 @@ struct AbandonReasonSheet: View {
     }
 }
 
-private extension FocusAbandonReason {
-    var title: String {
-        switch self {
-        case .mindWandered: "My mind wandered 🦋"
-        case .interrupted: "I got interrupted 🔔"
-        case .discarded: "Just discard it 🗑️"
-        }
-    }
-}
-
 #Preview {
     AbandonReasonSheet(onSelect: { _ in })
 }
