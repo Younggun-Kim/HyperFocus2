@@ -37,6 +37,7 @@ flowchart LR
         FocusTimer
         SessionLog
         Setting
+        Survey
     end
 
     subgraph Domain

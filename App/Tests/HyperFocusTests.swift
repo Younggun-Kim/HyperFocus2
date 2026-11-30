@@ -4,6 +4,7 @@ import FocusTimer
 import Foundation
 import SessionLog
 import Setting
+import Survey
 import Testing
 @testable import HyperFocus
 
@@ -60,6 +61,7 @@ struct RootFeatureTests {
         await store.send(.timer(.delegate(.sessionStarted(.focusMock)))) {
             $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock))
         }
+        await store.receive(\.survey.cancelCheck)
     }
 
     @Test func 세션이_서버_기록에_남으면_집중_화면을_닫고_기록_탭으로_옮긴다() async {
@@ -427,6 +429,49 @@ struct RootFeatureTests {
             $0.selectedTab = .timer
             $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock, isRestored: true))
         }
+        await store.receive(\.survey.cancelCheck)
+    }
+
+    // MARK: - 설문
+
+    @Test func 홈이_물을_것이_없으면_띄울_설문을_찾는다() async {
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.fetchSurveyPromptUseCase.execute = { .success(.none) }
+        }
+
+        await store.send(.timer(.delegate(.readyForPrompt)))
+        await store.receive(\.survey.check)
+        await store.receive(\.survey.effect.promptResponse)
+    }
+
+    @Test func 집중_화면이_덮고_있으면_설문을_찾지_않는다() async {
+        let store = TestStore(initialState: focusingState) {
+            RootFeature()
+        }
+
+        await store.send(.timer(.delegate(.readyForPrompt)))
+    }
+
+    @Test func 설문을_찾는_사이_세션을_시작하면_설문을_띄우지_않는다() async {
+        let clock = TestClock()
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.fetchSurveyPromptUseCase.execute = {
+                try? await clock.sleep(for: .seconds(1))
+                return .success(.pmf)
+            }
+        }
+
+        await store.send(.timer(.delegate(.readyForPrompt)))
+        await store.receive(\.survey.check)
+        await store.send(.timer(.delegate(.sessionStarted(.focusMock)))) {
+            $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock))
+        }
+        await store.receive(\.survey.cancelCheck)
+        await clock.advance(by: .seconds(1))
     }
 
     // MARK: - 설정 동기화
