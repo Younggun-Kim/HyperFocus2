@@ -15,6 +15,8 @@ struct StartSessionRequestDTO: Encodable, Sendable, Equatable {
     let targetDurationSeconds: Int
     /// 시간을 고른 방법. 홈은 추천 칩으로만 고르므로 `CHIP`이다.
     let inputMethod: String
+    /// 이 세션에서 쓴 배경음의 id. 모르면 보내지 않는다.
+    var ambientSound: String?
 }
 
 struct AbandonSessionRequestDTO: Encodable, Sendable, Equatable {
@@ -23,6 +25,7 @@ struct AbandonSessionRequestDTO: Encodable, Sendable, Equatable {
     let endReason: String
     /// 서버 값: `INTERNAL` | `EXTERNAL` | `NONE`. 사용자가 그만둔 것이 아니면 없다.
     var failReason: String?
+    var ambientSound: String?
 }
 
 struct SessionProgressRequestDTO: Encodable, Sendable, Equatable {
@@ -35,6 +38,7 @@ struct CompleteSessionRequestDTO: Encodable, Sendable, Equatable {
     let completionType: String
     /// 사용자가 저장을 골라 끝낸 세션만 이 API로 오므로 항상 `true`다.
     let saveToLog: Bool
+    var ambientSound: String?
 }
 
 struct SessionFeedbackRequestDTO: Encodable, Sendable, Equatable {
@@ -67,11 +71,12 @@ extension FocusSessionDTO {
 }
 
 extension StartSessionRequestDTO {
-    init(_ request: FocusSessionStart) {
+    init(_ request: FocusSessionStart, ambientSound: String?) {
         self.init(
             name: request.goal,
             targetDurationSeconds: request.targetDurationSeconds,
-            inputMethod: "CHIP"
+            inputMethod: "CHIP",
+            ambientSound: ambientSound
         )
     }
 }

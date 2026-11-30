@@ -20,7 +20,12 @@ extension SelectFocusSoundUseCase: DependencyKey {
     public static let liveValue = Self(
         execute: { sound in
             @Dependency(\.focusSoundRepository) var repository
-            return await repository.selectSound(sound)
+            let result = await repository.selectSound(sound)
+            // 고른 배경음은 곧바로 쓰는 배경음이다. 남기지 못해도 고르기는 끝났다.
+            if case .success = result, sound.kind == .background {
+                _ = await repository.recordUsedBackground(sound)
+            }
+            return result
         }
     )
     public static let testValue = Self()

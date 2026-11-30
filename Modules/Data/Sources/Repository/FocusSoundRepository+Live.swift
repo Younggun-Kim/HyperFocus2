@@ -51,6 +51,13 @@ extension FocusSoundRepository: @retroactive DependencyKey {
                 }
                 store.save(record)
                 return .success(())
+            },
+            fetchLastUsedBackgroundID: { .success(store.load().lastUsedBackgroundID) },
+            recordUsedBackground: { sound in
+                var record = store.load()
+                record.lastUsedBackgroundID = sound.id
+                store.save(record)
+                return .success(())
             }
         )
     }

@@ -1,11 +1,13 @@
 import Foundation
 import os
 
-/// 마지막으로 고른 소리를 UserDefaults에 남긴다.
+/// 마지막으로 고른 소리와 마지막으로 쓴 배경음을 UserDefaults에 남긴다.
 struct SoundSelectionStore: Sendable {
     struct Record: Codable, Equatable, Sendable {
         var backgroundID: String?
         var alarmID: String?
+        /// 마지막으로 쓴 배경음. 고르지 않고 목록의 첫 소리를 쓴 것도 담는다.
+        var lastUsedBackgroundID: String?
     }
 
     /// UserDefaults는 여러 스레드에서 써도 안전하다(Apple 문서). SDK가 아직 `Sendable`로 표시하지 않았다.

@@ -34,21 +34,37 @@ struct FocusSessionRepositoryTests {
         let repository = makeRepository(service)
 
         let request = FocusSessionStart(goal: "Reading", targetDurationSeconds: 1500)
-        let session = try await repository.startSession(request).get()
+        let session = try await repository.startSession(request, "rain").get()
 
         #expect(session == Self.session)
         let endpoint = try #require(service.endpoints.first as? FocusAPI.Start)
         #expect(endpoint.path == "/api/v1/focus/start")
         #expect(endpoint.method == .post)
-        let expected = StartSessionRequestDTO(name: "Reading", targetDurationSeconds: 1500, inputMethod: "CHIP")
+        let expected = StartSessionRequestDTO(
+            name: "Reading",
+            targetDurationSeconds: 1500,
+            inputMethod: "CHIP",
+            ambientSound: "rain"
+        )
         #expect(endpoint.request == expected)
+    }
+
+    @Test func 쓴_배경음을_모르면_요청에_싣지_않는다() async throws {
+        let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
+        let repository = makeRepository(service)
+
+        _ = try await repository.startSession(FocusSessionStart(goal: "", targetDurationSeconds: 300), nil).get()
+
+        let endpoint = try #require(service.endpoints.first as? FocusAPI.Start)
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(endpoint.request)) as? [String: Any]
+        #expect(body?.keys.contains("ambientSound") == false)
     }
 
     @Test func 진행_중인_세션에_막히면_conflict를_돌려준다() async {
         let repository = makeRepository(FakeAPIService(.failure(APIError.httpError(statusCode: 409, message: nil))))
 
         await #expect(throws: DomainError.conflict) {
-            try await repository.startSession(FocusSessionStart(goal: "", targetDurationSeconds: 300)).get()
+            try await repository.startSession(FocusSessionStart(goal: "", targetDurationSeconds: 300), nil).get()
         }
     }
 
@@ -56,7 +72,7 @@ struct FocusSessionRepositoryTests {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
         let repository = makeRepository(service)
 
-        try await repository.abandonSession(Self.session, .staleCleanup).get()
+        try await repository.abandonSession(Self.session, .staleCleanup, nil).get()
 
         let endpoint = try #require(service.endpoints.first as? FocusAPI.Abandon)
         #expect(endpoint.path == "/api/v1/focus/session-1/abandon")
@@ -69,13 +85,14 @@ struct FocusSessionRepositoryTests {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
         let repository = makeRepository(service)
 
-        try await repository.abandonSession(Self.session, .userAbandoned(.interrupted)).get()
+        try await repository.abandonSession(Self.session, .userAbandoned(.interrupted), "rain").get()
 
         let endpoint = try #require(service.endpoints.first as? FocusAPI.Abandon)
         let expected = AbandonSessionRequestDTO(
             actualDurationSeconds: 120,
             endReason: "USER_ABANDONED",
-            failReason: "EXTERNAL"
+            failReason: "EXTERNAL",
+            ambientSound: "rain"
         )
         #expect(endpoint.request == expected)
     }

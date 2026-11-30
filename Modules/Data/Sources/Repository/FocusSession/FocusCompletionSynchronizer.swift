@@ -23,13 +23,15 @@ actor FocusCompletionSynchronizer {
 
     func complete(
         sessionID: FocusSession.ID,
-        _ completion: FocusSessionCompletion
+        _ completion: FocusSessionCompletion,
+        ambientSoundID: FocusSound.ID?
     ) async -> Result<FocusCompletionOutcome, DomainError> {
         let record = Record(
             sessionID: sessionID,
             actualDurationSeconds: completion.actualDurationSeconds,
             completionType: completion.kind.apiValue,
             satisfaction: completion.satisfaction?.apiValue,
+            ambientSound: ambientSoundID,
             savedAt: now()
         )
         store.add(record, now: now())
@@ -68,7 +70,8 @@ actor FocusCompletionSynchronizer {
         let request = CompleteSessionRequestDTO(
             actualDurationSeconds: record.actualDurationSeconds,
             completionType: record.completionType,
-            saveToLog: true
+            saveToLog: true,
+            ambientSound: record.ambientSound
         )
         let result = await service.request(FocusAPI.Complete(sessionID: record.sessionID, request: request))
             .domainResult("집중 세션 완료")

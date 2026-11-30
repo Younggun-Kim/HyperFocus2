@@ -11,6 +11,8 @@ struct PendingCompletionStore: Sendable {
         var completionType: String
         /// 서버 값: `HYPERFOCUS` | `GOOD` | `DISTRACTED`. 고르지 않았으면 없다.
         var satisfaction: String?
+        /// 세션에서 쓴 배경음의 id. 모르면 없다. 이 필드가 생기기 전에 남긴 기록에도 없다.
+        var ambientSound: String?
         /// 기기에 남긴 시각. 너무 오래된 것을 버리는 기준이다.
         var savedAt: Date
     }
