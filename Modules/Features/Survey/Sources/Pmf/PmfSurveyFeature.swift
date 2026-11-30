@@ -1,3 +1,4 @@
+import Analytics
 import ComposableArchitecture
 import Domain
 import Foundation
@@ -12,6 +13,8 @@ public struct PmfSurveyFeature {
         var answer: PmfAnswer?
         /// 이어지는 질문에 적은 답. 보기를 고르면 그 문장이 들어간다.
         var comment = ""
+        /// 적은 답이 보기를 눌러 채운 것이다. 직접 고치면 아니다.
+        var isCommentFromChoice = false
 
         /// 답을 고르는 것부터 묻는다.
         public init() {
@@ -58,6 +61,7 @@ public struct PmfSurveyFeature {
     }
 
     @Dependency(\.dismiss) var dismiss
+    @Dependency(\.analyticsClient) var analyticsClient
 
     public init() {}
 
@@ -69,19 +73,31 @@ public struct PmfSurveyFeature {
                 state.answer = answer
                 // 답이 바뀌면 묻는 것도 바뀐다. 앞 질문에 적은 답을 넘기지 않는다.
                 state.comment = ""
+                state.isCommentFromChoice = false
                 return .none
 
             case let .view(.choiceTapped(choice)):
                 state.comment = state.comment == choice ? "" : choice
+                state.isCommentFromChoice = !state.comment.isEmpty
                 return .none
 
             case let .view(.commentChanged(comment)):
+                guard comment != state.comment else { return .none }
                 state.comment = comment
+                state.isCommentFromChoice = false
                 return .none
 
             case .view(.submitTapped):
                 guard state.canSubmit, let answer = state.answer else { return .none }
-                return .send(.delegate(.submitted(answer, comment: state.comment)))
+                let hasComment = !state.comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                let event = AnalyticsEvent.submitPmfSurvey(
+                    answer,
+                    source: !hasComment ? .none : state.isCommentFromChoice ? .choice : .typed
+                )
+                return .merge(
+                    .run { _ in analyticsClient.track(event) },
+                    .send(.delegate(.submitted(answer, comment: state.comment)))
+                )
 
             case .view(.closeTapped):
                 return .run { _ in await dismiss() }

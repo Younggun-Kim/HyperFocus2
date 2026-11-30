@@ -58,9 +58,12 @@ public struct SettingView: View {
     // MARK: - 섹션
 
     private var accountSection: some View {
-        AppleLoginView(email: store.email, isLoading: store.isSigningIn) {
-            store.send(.view(.appleSignInCompleted($0)))
-        }
+        AppleLoginView(
+            email: store.email,
+            isLoading: store.isSigningIn,
+            onRequest: { store.send(.view(.appleSignInTapped)) },
+            onCompletion: { store.send(.view(.appleSignInCompleted($0))) }
+        )
     }
 
     private var deviceSection: some View {

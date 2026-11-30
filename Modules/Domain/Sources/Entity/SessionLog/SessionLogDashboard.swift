@@ -14,6 +14,21 @@ public struct SessionLogDashboard: Sendable, Equatable {
     public var week: [DailyFocus]
     /// 오늘 한 일을 시간 순서로 늘어놓은 것.
     public var timeline: [TimelineEntry]
+    /// 오늘 집중한 시간(초). 서버가 주지 않으면 nil이다.
+    public var todayFocusSeconds: Int?
+    /// 오늘 끝낸 세션 수. 서버가 주지 않으면 nil이다.
+    public var todaySessionCount: Int?
+    /// 어제보다 더 집중했는지. 서버가 주지 않으면 nil이다.
+    public var comparison: Comparison?
+
+    /// 오늘 집중한 시간을 어제와 견준 결과.
+    public enum Comparison: Sendable, Equatable {
+        case increase
+        case decrease
+        case same
+        /// 견줄 어제 기록이 없다.
+        case none
+    }
 
     public init(
         isEmpty: Bool,
@@ -21,7 +36,10 @@ public struct SessionLogDashboard: Sendable, Equatable {
         comparisonText: String? = nil,
         weekTotalText: String? = nil,
         week: [DailyFocus] = [],
-        timeline: [TimelineEntry] = []
+        timeline: [TimelineEntry] = [],
+        todayFocusSeconds: Int? = nil,
+        todaySessionCount: Int? = nil,
+        comparison: Comparison? = nil
     ) {
         self.isEmpty = isEmpty
         self.todayFocusText = todayFocusText
@@ -29,6 +47,9 @@ public struct SessionLogDashboard: Sendable, Equatable {
         self.weekTotalText = weekTotalText
         self.week = week
         self.timeline = timeline
+        self.todayFocusSeconds = todayFocusSeconds
+        self.todaySessionCount = todaySessionCount
+        self.comparison = comparison
     }
 }
 

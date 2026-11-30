@@ -42,6 +42,10 @@ public struct FocusSessionRepository: Sendable {
         ) async -> Result<FocusCompletionOutcome, DomainError> = { _, _, _ in .failure(.unknown) }
     /// 기기에 남은 세션 완료를 서버에 보낸다. 보내지 못한 것이 남으면 그 에러를 돌려준다.
     public var syncPendingCompletions: @Sendable () async -> Result<Void, DomainError> = { .failure(.unknown) }
+    /// `completeSession`과 `syncPendingCompletions`가 보낸 완료마다 생긴 일을 알린다. 구독한 뒤의 것만 받는다.
+    public var observeCompletionReports: @Sendable () -> AsyncStream<FocusCompletionReport> = {
+        AsyncStream { $0.finish() }
+    }
     /// 끝을 보고하지 못해 기록에 남지 않은 지난 세션들
     public var fetchClaimableSessions: @Sendable () async -> Result<[FocusSession], DomainError> = {
         .failure(.unknown)

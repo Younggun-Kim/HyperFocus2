@@ -468,11 +468,19 @@ struct FocusSessionDetailExtrasTests {
             $0.completeFocusSessionUseCase.execute = { _, _ in .success(outcome) }
             $0.claimReviewPromptUseCase.execute = { satisfaction, _ in
                 claimed.withValue { $0.append(satisfaction) }
-                return .success(reviewTurn)
+                return .success(
+                    ReviewPromptDecision(
+                        verdict: reviewTurn ? .prompt : .alreadyPromptedThisVersion,
+                        completedSessionCount: 1
+                    )
+                )
             }
             $0.systemPrompt = SystemPromptClient(
-                requestReview: { prompts.withValue { $0.append("review") } },
-                requestNotificationPermission: { prompts.withValue { $0.append("notification") } }
+                requestReview: {
+                    prompts.withValue { $0.append("review") }
+                    return true
+                },
+                requestNotificationPermission: { _ in prompts.withValue { $0.append("notification") } }
             )
         }
         store.exhaustivity = .off

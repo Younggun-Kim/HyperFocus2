@@ -26,7 +26,7 @@
 제외는 원본에 있지만 리팩터링에서는 만들지 않기로 한 항목이다.
 
 > 앱 안의 흐름과, 앱 밖과 이어지는 위젯 · Live Activity · 빠른 시작까지 끝났다.
-> 남은 것은 계측(5-2) 하나다. Amplitude로 보내는 길은 놓였고, 이벤트는 아직 하나도 보내지 않는다.
+> 계측(5-2)도 화면이 있는 이벤트는 모두 보낸다. 푸시 알림, 온보딩, 바디더블링의 이벤트는 그 기능이 생길 때 넣는다.
 
 ---
 
@@ -142,7 +142,7 @@
 | # | 기능 | 상태 | 리팩터링 위치 · 메모 |
 | --- | --- | :-: | --- |
 | 5-1 | 앱을 켰을 때 진행 중인 세션이 있으면 집중 화면으로 복원 | ✅ | `FetchCurrentFocusSessionUseCase`, `RootFeature.restoreFocusSession`. 아래 참고 |
-| 5-2 | 계측 이벤트 (시작 · 일시 정지 · 완료 · 포기 · 공유 등 Amplitude) | 🟡 | `Analytics` 모듈(`AnalyticsClient`, `AnalyticsEvent`), `App/Sources/AnalyticsClient+Amplitude.swift`, `AppEnvironment`. 아래 참고 |
+| 5-2 | 계측 이벤트 (시작 · 일시 정지 · 완료 · 포기 · 공유 등 Amplitude) | ✅ | `Analytics` 모듈(`AnalyticsClient`, `AnalyticsEvent`), `App/Sources/AnalyticsClient+Amplitude.swift`, `AppEnvironment`. 아래 참고 |
 | 5-3 | Live Activity (남은 시간, 일시 정지 상태) | ✅ | `FocusWidgetClient`, `Widget/Sources/FocusLiveActivity.swift`, `FocusActivityAttributes`. 아래 참고 |
 | 5-4 | 홈 화면 위젯 상태 갱신 (카운트다운, 완료, 마지막 세션 값) | ✅ | `HyperFocusWidget` 타깃(`Widget/`), `FocusWidgetState`, `FocusWidgetStore`. 아래 참고 |
 | 5-5 | 위젯 딥링크로 빠른 시작 (`hyperfocus://focus/start`) | ✅ | `FocusDeepLink`, `RootFeature`의 `urlOpened`, `FocusHomeFeature`의 `quickStartRequested`. 아래 참고 |
@@ -154,11 +154,47 @@
 기기에 남은 완료를 먼저 보내고 찾는다. 보내지 못한 완료가 남으면 끝낸 세션이 다시 열릴 수 있어 복원하지 않는다.
 복원한 세션은 타이머를 돌리며 서버에 다시 시작을 알린다(`FocusSessionDetailFeature.State.isRestored`). 원본은 집중 화면에 들어올 때마다 알렸다.
 
-**5-2 메모.** 보내는 길만 놓았다. Amplitude SDK, 키 설정, 계정 식별, 환경 사용자 속성까지 들어갔고 이벤트는 아직 보내지 않는다.
-남은 순서: 홈과 집중 화면 → 완료 · 휴식 · 동기화 → 설문 답의 출처, 앱 진입 경로, 리뷰 · 알림 권한.
+**5-2 메모.** 원본의 이벤트 55종 가운데 41종을 보낸다.
+
+| 보내는 곳 | 이벤트 |
+| --- | --- |
+| 집중 홈 | `view_home`, `suggestion_times_fallback`, `click_start_focus`, `start_focus_blocked`, `start_focus_failed`, `start_focus_session`, `select_focus_time`, `input_focus_goal`, `claim_past_session` |
+| 집중 화면 | `session_pause`, `session_resume`, `session_backgrounded`, `view_stop_alert`, `view_session_completed_sheet`, `click_session_discard`, `end_focus_session`(그만뒀을 때), `view_motivation_toast`, `click_session_feedback`, `share_focus_card`, `change_app_setting`(배경음), `request_app_review`, `grant_permission` |
+| 휴식 | `start_rest_timer`, `end_rest_timer` |
+| 기록 | `view_log_dashboard`, `click_log_empty_start` |
+| 설정 · 피드백 | `view_setting`, `change_app_setting`, `click_login_start`, `convert_account`, `click_logout`, `click_delete_account`, `view_feedback_sheet`, `click_feedback_send` |
+| 설문 | `submit_pmf_survey` |
+| App (`RootFeature`) | `view_tab`, `app_launch_blocked`, `app_launched`, `complete_focus_session`, `end_focus_session`(완료), `session_complete_deferred`, `session_complete_synced`, `session_complete_dropped` |
+
+이벤트에 실을 값이 Domain이나 Data 안에만 있던 것은 포트가 그 값을 내주게 바꿨다.
+
+| 이벤트 | 바꾼 것 |
+| --- | --- |
+| `view_home`, `suggestion_times_fallback` | `FocusSuggestions`가 기록 보유 여부(`history`)와 시간 추천을 받지 못한 이유(`durationFailure`)를 함께 준다 |
+| 세션 완료 5종 | Data가 완료마다 생긴 일을 `FocusCompletionReport`로 알리고, `RootFeature`가 `ObserveFocusCompletionReportsUseCase`로 받는다. 완료 응답의 `status`를 읽어 서버가 완료로 인정했는지 안다 |
+| `view_log_dashboard` | `SessionLogDashboard`가 오늘 집중한 초, 오늘 세션 수, 어제와의 비교를 준다 |
+| `request_app_review` | `ClaimReviewPromptUseCase`가 묻지 않는 이유와 센 세션 수를 준다(`ReviewPromptDecision`) |
+| `grant_permission` | `SystemPromptClient`가 알림 권한을 물은 결과를 알린다. 사용자 속성 `notification_permission`도 여기서 맞춘다 |
+| `convert_account` | `SignInWithAppleUseCase`가 익명 계정에 연동했는지, 있던 계정으로 로그인했는지 준다(`AppleSignInOutcome`) |
+| `app_launched` | Quick Action을 `quickActionTapped`로 따로 받는다 |
+
+보내지 않는 14종은 그 기능이 아직 없다: 온보딩 5종, 바디더블링 7종, 푸시 알림 2종(`notification_received`, `notification_opened`).
+
 원본과 다른 점:
 
 - 이벤트는 Reducer에서만 보낸다. 원본은 UseCase도 보내서, 같은 UseCase를 두 번 부르면 이벤트가 두 번 나갔다.
+- `session_resume`의 `elapsed_time`은 화면이 잰 시간이다. 원본은 서버가 돌려준 시간을 실었고, 기기에서 만든 세션은 0이었다.
+- `start_rest_timer`는 휴식 화면이 보이면 보낸다. 원본은 서버가 휴식을 만들어 준 뒤에 보냈다.
+- `end_rest_timer`의 `end_reason`에 `resume_flow`가 새로 생겼다. 원본은 같은 목표로 이어 갈 때 이 이벤트를 보내지 않았다.
+- `click_session_feedback`은 만족도를 고를 때만 보낸다. 고른 것을 다시 눌러 지울 때는 보내지 않는다.
+- `submit_pmf_survey`는 답을 낼 때 보낸다. 원본은 서버가 받은 뒤에 보냈다.
+- `start_focus_blocked`의 `invalid_goal`은 없다. 넘는 글자를 잘라 내므로 목표가 길어서 막히는 일이 없다.
+- 세션 완료의 이벤트는 집중 화면이 아니라 `RootFeature`가 남긴다. 완료는 화면을 떠난 뒤 동기화에서도 보내지기 때문이다. 원본은 UseCase가 남겼다.
+- `session_complete_dropped`의 `reason`이 `gone`인 것은 서버가 거절한 모든 경우다(없는 세션, 잘못된 값, 이미 끝난 세션).
+- `request_app_review`의 `internal_traffic`은 없다. 내부 빌드에서도 리뷰를 묻는다.
+- `view_log_dashboard`는 화면이 보여서 요약을 받을 때만 남긴다. 계정이 정해졌을 때 미리 받아 두는 것은 남기지 않는다.
+- `app_launched`는 `widget`과 `quick_action`만 남긴다. 원본도 `direct`는 보내지 않았다.
+- `start_focus_failed`와 `app_launch_blocked`의 `reason`은 `DomainError`에서 만든다(`analyticsReason`). 4xx는 `http_400`, `http_404`, `http_409`로만 나뉘고, `decoding`은 `unknown`에 들어간다.
 - 계정 식별은 `RootFeature`가 프로필을 받았을 때 한다. 원본은 로그인 UseCase가 했다.
 - 기기 ID(`setDeviceId`)는 맞추지 않는다. 원본은 익명 로그인에 쓴 기기 UUID를 넣었다. 여기서는 그 값이 Data 안에만 있다. SDK가 만든 기기 ID를 쓴다.
 - 내부 트래픽은 빌드 환경(`APP_ENVIRONMENT`), 시뮬레이터, TestFlight로만 가른다. 원본에는 사용자가 직접 켜는 내부 테스터 스위치도 있었다.

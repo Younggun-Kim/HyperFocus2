@@ -70,6 +70,7 @@ let project = Project(
                 .target(name: "SessionLog"),
                 .target(name: "Setting"),
                 .target(name: "Survey"),
+                .target(name: "BaseFeature"),
                 .target(name: "Domain"),
                 .target(name: "Data"),
                 .target(name: "WidgetShared"),
@@ -168,6 +169,7 @@ let project = Project(
             .target(name: "Util"),
             .target(name: "DesignSystem"),
             .target(name: "WidgetShared"),
+            .target(name: "Analytics"),
         ]
     )
     + Target.feature(
@@ -176,6 +178,7 @@ let project = Project(
             .target(name: "BaseFeature"),
             .target(name: "Domain"),
             .target(name: "DesignSystem"),
+            .target(name: "Analytics"),
         ],
     )
     + Target.feature(
@@ -184,6 +187,7 @@ let project = Project(
             .target(name: "BaseFeature"),
             .target(name: "Domain"),
             .target(name: "DesignSystem"),
+            .target(name: "Analytics"),
         ],
     )
     + Target.feature(
@@ -191,6 +195,7 @@ let project = Project(
         dependencies: [
             .target(name: "Domain"),
             .target(name: "DesignSystem"),
+            .target(name: "Analytics"),
         ],
     )
     + [

@@ -7,4 +7,6 @@ public enum AnalyticsUserProperty {
     public static let appVersion = "app_version"
     /// 계정 종류 (guest / apple)
     public static let accountType = "account_type"
+    /// 알림 권한 (allowed / denied)
+    public static let notificationPermission = "notification_permission"
 }

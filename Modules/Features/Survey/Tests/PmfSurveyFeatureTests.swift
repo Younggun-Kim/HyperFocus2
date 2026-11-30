@@ -67,12 +67,14 @@ struct PmfSurveyFeatureTests {
 
         await store.send(.view(.choiceTapped("I want more sounds"))) {
             $0.comment = "I want more sounds"
+            $0.isCommentFromChoice = true
         }
         await store.send(.view(.choiceTapped("I forget it exists"))) {
             $0.comment = "I forget it exists"
         }
         await store.send(.view(.choiceTapped("I forget it exists"))) {
             $0.comment = ""
+            $0.isCommentFromChoice = false
         }
     }
 

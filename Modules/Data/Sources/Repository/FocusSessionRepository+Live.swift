@@ -15,7 +15,10 @@ extension FocusSessionRepository: @retroactive DependencyKey {
     ) -> Self {
         // 기기에서 만든 세션(`isLocal`)은 도는 동안 서버에 없다. 그동안의 일은 서버를 부르지 않고 끝내고,
         // 끝낼 때 서버에 세션을 만들어 완료를 남긴다.
-        let completions = FocusCompletionSynchronizer(service: service, store: store, now: now)
+        let reports = FocusCompletionReportBroadcaster()
+        let completions = FocusCompletionSynchronizer(service: service, store: store, now: now) {
+            reports.notify($0)
+        }
         return Self(
             startSession: { request, ambientSoundID in
                 let request = StartSessionRequestDTO(request, ambientSound: ambientSoundID)
@@ -64,6 +67,7 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                 await completions.complete(session, completion, ambientSoundID: ambientSoundID)
             },
             syncPendingCompletions: { await completions.sync() },
+            observeCompletionReports: { reports.stream() },
             fetchClaimableSessions: {
                 await service.request(FocusAPI.FetchClaimable())
                     .domainResult("되찾을 세션 조회")

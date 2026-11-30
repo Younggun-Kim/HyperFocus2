@@ -5,6 +5,7 @@
 //  Created by 김영건 on 11/29/26.
 //
 
+import Analytics
 import BaseFeature
 import ComposableArchitecture
 import Domain
@@ -56,6 +57,9 @@ public struct FocusSessionDetailFeature {
         var isRunning: Bool { endDate != nil }
 
         var elapsedSeconds: Int { totalSeconds - remainingSeconds }
+
+        /// 아직 일찍 끝내는 것으로 치는 시간이다. 끝낼 때 저장보다 이어 하기를 먼저 권한다.
+        var isEarly: Bool { elapsedSeconds <= FocusSessionDetailFeature.earlyWrapUpSeconds }
 
         /// 남은 시간의 비율(1 → 0). 목표 시간이 없으면 0이다.
         var progress: Double {
@@ -118,6 +122,8 @@ public struct FocusSessionDetailFeature {
             case backgroundSoundTapped(FocusSound?)
             case alarmSoundTapped(FocusSound)
             case satisfactionTapped(FocusSatisfaction)
+            /// 공유 카드를 꺼냈다.
+            case shareTapped
             case finishTapped
             /// 세션을 기록에 남기고 이어서 쉰다.
             case restTapped
@@ -185,6 +191,7 @@ public struct FocusSessionDetailFeature {
     @Dependency(\.audioPlayer) var audioPlayer
     @Dependency(\.systemPrompt) var systemPrompt
     @Dependency(\.focusWidget) var focusWidget
+    @Dependency(\.analyticsClient) var analyticsClient
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date.now) var now
 
@@ -216,7 +223,7 @@ public struct FocusSessionDetailFeature {
 
             case .alert(.presented(.saveTapped)):
                 state.sheet = .completed
-                return .none
+                return trackCompletedSheet(state)
 
             case .alert(.presented(.resumeTapped)):
                 return resume(&state)
@@ -246,7 +253,11 @@ public struct FocusSessionDetailFeature {
             return resume(&state)
 
         case .pauseTapped:
-            return pause(&state)
+            // 이미 멈춰 있으면 남기지 않는다. 완료 버튼도 타이머를 멈추지만 사용자가 멈춘 것이 아니다.
+            let wasRunning = state.isRunning
+            let pause = pause(&state)
+            guard wasRunning else { return pause }
+            return .merge(pause, track(.sessionPause(state.session, elapsedSeconds: state.elapsedSeconds)))
 
         case .checkTapped:
             return askToWrapUp(&state)
@@ -276,8 +287,15 @@ public struct FocusSessionDetailFeature {
 
         case let .satisfactionTapped(satisfaction):
             // 고른 것을 다시 누르면 고르지 않은 것으로 돌린다.
-            state.satisfaction = state.satisfaction == satisfaction ? nil : satisfaction
-            return .none
+            guard state.satisfaction != satisfaction else {
+                state.satisfaction = nil
+                return .none
+            }
+            state.satisfaction = satisfaction
+            return track(.clickSessionFeedback(satisfaction, session: state.session))
+
+        case .shareTapped:
+            return track(.shareFocusCard(state.session, elapsedSeconds: state.elapsedSeconds))
 
         case .finishTapped:
             return complete(&state, thenRest: false)
@@ -313,7 +331,10 @@ public struct FocusSessionDetailFeature {
             // 여기서 앱이 꺼지면 끝을 보고하지 못한다. 그때까지 집중한 시간을 남겨 둔다.
             let sync = syncTimer(&state)
             guard state.isRunning else { return sync }
-            return recordProgress(state)
+            return .merge(
+                recordProgress(state),
+                track(.sessionBackgrounded(state.session, elapsedSeconds: state.elapsedSeconds))
+            )
         }
     }
 
@@ -364,7 +385,7 @@ public struct FocusSessionDetailFeature {
 
         case let .milestoneResponse(.success(milestone)):
             state.milestone = milestone.message
-            return .none
+            return track(.viewMotivationToast(milestone, session: state.session))
 
         case .milestoneResponse(.failure):
             // 응원은 없어도 된다. 알리지 않는다.
@@ -391,7 +412,14 @@ public struct FocusSessionDetailFeature {
             }
 
         case let .abandonResponse(reason, .success):
+            let session = state.session
+            let elapsedSeconds = state.elapsedSeconds
+            let isEarly = state.isEarly
             return .run { send in
+                analyticsClient.track(
+                    .clickSessionDiscard(session, reason: reason, elapsedSeconds: elapsedSeconds, isEarly: isEarly)
+                )
+                analyticsClient.track(.endFocusSessionAbandoned(session, elapsedSeconds: elapsedSeconds))
                 await audioPlayer.stopAll()
                 await focusWidget.update(.ready)
                 await send(.delegate(.abandoned(reason)))
@@ -441,23 +469,29 @@ public struct FocusSessionDetailFeature {
     /// 시트를 보고 그대로 떠나도 기록에 남는다. 집중한 시간이 없으면 보고하지 않는다.
     private func showTimeUp(_ state: inout State) -> Effect<Action> {
         state.sheet = .completed
-        guard !state.hasReportedTimerFinish, state.elapsedSeconds > 0 else { return .none }
+        let sheet = trackCompletedSheet(state)
+        guard !state.hasReportedTimerFinish, state.elapsedSeconds > 0 else { return sheet }
         state.hasReportedTimerFinish = true
         let completion = FocusSessionCompletion(actualDurationSeconds: state.elapsedSeconds, kind: .timerFinished)
-        return .run { [session = state.session] send in
-            await send(.effect(.timerFinishReportResponse(completeFocusSessionUseCase.execute(session, completion))))
-        }
+        return .merge(
+            sheet,
+            .run { [session = state.session] send in
+                await send(.effect(.timerFinishReportResponse(completeFocusSessionUseCase.execute(session, completion))))
+            }
+        )
     }
 
     /// 서버에 알리지 못해도 타이머는 그대로 다시 돈다.
     private func resume(_ state: inout State) -> Effect<Action> {
+        let wasRunning = state.isRunning
         let timer = startTimer(&state)
         guard state.isRunning else { return timer }
         return .merge(
             timer,
             .run { [id = state.session.id] _ in
                 _ = await resumeFocusSessionUseCase.execute(id)
-            }
+            },
+            wasRunning ? .none : track(.sessionResume(state.session, elapsedSeconds: state.elapsedSeconds))
         )
     }
 
@@ -502,11 +536,18 @@ public struct FocusSessionDetailFeature {
             return .none
         }
         state.isBackgroundSoundOn = true
-        guard sound != state.backgroundSound else { return syncBackgroundSound(state) }
+        guard sound != state.backgroundSound else {
+            return .merge(syncBackgroundSound(state), track(.backgroundSoundSelected))
+        }
         state.backgroundSound = sound
         state.backgroundSoundFile = nil
         // 새 파일을 받을 때까지 이전 소리는 멈춘다.
-        return .merge(syncBackgroundSound(state), rememberSound(sound), fetchSoundFile(sound))
+        return .merge(
+            syncBackgroundSound(state),
+            rememberSound(sound),
+            fetchSoundFile(sound),
+            track(.backgroundSoundSelected)
+        )
     }
 
     /// 배경음을 지금 상태에 맞춘다. 타이머가 돌고, 켜져 있고, 파일을 받았을 때만 튼다.
@@ -590,8 +631,13 @@ public struct FocusSessionDetailFeature {
         guard state.remainingSeconds > 0 else {
             return .merge(pause, showTimeUp(&state))
         }
-        state.alert = state.elapsedSeconds > Self.earlyWrapUpSeconds ? .wrapUp : .earlyWrapUp
-        return pause
+        state.alert = state.isEarly ? .earlyWrapUp : .wrapUp
+        let alert = AnalyticsEvent.viewStopAlert(
+            state.session,
+            elapsedSeconds: state.elapsedSeconds,
+            isEarly: state.isEarly
+        )
+        return .merge(pause, track(alert))
     }
 
     private func complete(_ state: inout State, thenRest: Bool) -> Effect<Action> {
@@ -630,10 +676,47 @@ public struct FocusSessionDetailFeature {
     /// 시스템 물음 두 개가 잇달아 뜨면 둘 다 읽지 않고 닫게 된다.
     private func askAfterCompletion(_ satisfaction: FocusSatisfaction?) async {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        if case .success(true) = await claimReviewPromptUseCase.execute(satisfaction, version) {
-            await systemPrompt.requestReview()
-        } else {
-            await systemPrompt.requestNotificationPermission()
+        guard case let .success(decision) = await claimReviewPromptUseCase.execute(satisfaction, version) else {
+            await askNotificationPermission()
+            return
+        }
+        guard decision.shouldPrompt else {
+            // 묻지 않은 것도 이유와 함께 남긴다. 한 번도 뜨지 않을 때 어디서 막혔는지 알 수 있다.
+            analyticsClient.track(.requestAppReview(decision, isRequested: false))
+            await askNotificationPermission()
+            return
+        }
+        let isRequested = await systemPrompt.requestReview()
+        analyticsClient.track(.requestAppReview(decision, isRequested: isRequested))
+    }
+
+    /// 답은 화면이 닫힌 뒤에 올 수 있다. 그때도 남기도록 Client를 값으로 잡아 둔다.
+    private func askNotificationPermission() async {
+        await systemPrompt.requestNotificationPermission { [analyticsClient] result in
+            switch result {
+            case let .decided(isAllowed):
+                // 이미 답한 것은 이벤트로 남기면 세션을 끝낼 때마다 쌓인다. 사용자 속성만 맞춘다.
+                analyticsClient.setUserProperties(.notificationPermission(isAllowed: isAllowed))
+            case let .answered(isAllowed):
+                analyticsClient.setUserProperties(.notificationPermission(isAllowed: isAllowed))
+                analyticsClient.track(.grantNotificationPermission(status: isAllowed ? "allowed" : "denied"))
+            case .failed:
+                analyticsClient.track(.grantNotificationPermission(status: "error"))
+            }
+        }
+    }
+
+    // MARK: - 분석
+
+    private func trackCompletedSheet(_ state: State) -> Effect<Action> {
+        track(
+            .viewSessionCompletedSheet(state.session, elapsedSeconds: state.elapsedSeconds, isEarly: state.isEarly)
+        )
+    }
+
+    private func track(_ event: AnalyticsEvent) -> Effect<Action> {
+        .run { _ in
+            analyticsClient.track(event)
         }
     }
 

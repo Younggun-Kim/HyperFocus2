@@ -85,9 +85,8 @@ enum FocusAPI {
         var body: (any Encodable & Sendable)? { request }
     }
 
-    /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
     struct Complete: APIEndpoint, Equatable {
-        typealias Response = EmptyResponse
+        typealias Response = SessionCompletionDTO
 
         let sessionID: String
         let request: CompleteSessionRequestDTO

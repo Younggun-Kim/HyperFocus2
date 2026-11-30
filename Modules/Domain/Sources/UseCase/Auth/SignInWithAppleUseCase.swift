@@ -10,7 +10,10 @@ import DependenciesMacros
 /// 로그인만 먼저 시도하면, 처음 쓰는 Apple 계정은 "등록되지 않은 계정"으로 막혀 가입할 수 없다.
 @DependencyClient
 public struct SignInWithAppleUseCase: Sendable {
-    public var execute: @Sendable (_ request: AppleSignInRequest) async -> Result<Void, DomainError> = { _ in .failure(.unknown) }
+    public var execute:
+        @Sendable (_ request: AppleSignInRequest) async -> Result<AppleSignInOutcome, DomainError> = { _ in
+            .failure(.unknown)
+        }
 }
 
 extension DependencyValues {
@@ -31,9 +34,14 @@ extension SignInWithAppleUseCase: DependencyKey {
                     return .failure(error)
                 }
             }
-            let linked = await authRepository.linkApple(request)
-            guard case .failure(.conflict) = linked else { return linked }
-            return await authRepository.signInWithApple(request)
+            switch await authRepository.linkApple(request) {
+            case .success:
+                return .success(.linked)
+            case .failure(.conflict):
+                return await authRepository.signInWithApple(request).map { .signedIn }
+            case let .failure(error):
+                return .failure(error)
+            }
         }
     )
     public static let testValue = Self()

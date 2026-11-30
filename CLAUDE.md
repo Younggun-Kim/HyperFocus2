@@ -34,6 +34,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
  │         ├──→ Analytics
  │         └──→ WidgetShared ←── Widget (앱 확장. App이 번들에 넣는다)
  ├──→ Domain (RootFeature가 UseCase를 쓴다)
+ ├──→ BaseFeature (RootFeature도 Reducer라 실패 이유를 같은 값으로 남긴다)
  ├──→ Data   (App만 Data를 링크하고 DataModule.bootstrap() 호출)
  ├──→ WidgetShared (위젯이 앱을 여는 주소를 읽는다)
  └──→ Analytics ──→ (App이 Amplitude 구현을 넣는다)
@@ -41,9 +42,9 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 
 | 모듈 | 역할 | 의존할 수 있는 대상 | 쓸 수 있는 곳 | 세부 규칙 |
 | --- | --- | --- | --- | --- |
-| App | 진입점, Feature 조립, 환경 설정 | Feature, Domain, Data, Analytics, Amplitude, TCA | - | `App/CLAUDE.md` |
+| App | 진입점, Feature 조립, 환경 설정 | Feature, BaseFeature, Domain, Data, Analytics, Amplitude, TCA | - | `App/CLAUDE.md` |
 | Feature | 화면 단위 (Sources, Example, Tests) | BaseFeature, Domain, Util, DesignSystem, Analytics, TCA | App | `Modules/Features/CLAUDE.md` |
-| BaseFeature | Feature들이 함께 쓰는 화면 계층 코드 (공통 실패 문구, `AlertState` 헬퍼) | Domain, TCA | Feature | `Modules/Features/CLAUDE.md` |
+| BaseFeature | Reducer들이 함께 쓰는 화면 계층 코드 (공통 실패 문구, `AlertState` 헬퍼, 분석 이벤트에 싣는 실패 이유 `analyticsReason`) | Domain, TCA | Feature, App | `Modules/Features/CLAUDE.md` |
 | Domain | Entity, Repository 포트, UseCase | swift-dependencies만 | Feature, BaseFeature, Data, App | `Modules/Domain/CLAUDE.md` |
 | Data | Repository 구현, DataSource | Domain, CoreNetwork, swift-dependencies | App | `Modules/Data/CLAUDE.md` |
 | CoreNetwork | 통신 공통 코드 (`APIService`, `APIEndpoint`, 토큰 갱신) | Alamofire | Data | `Modules/Core/CoreNetwork/CLAUDE.md` |
@@ -60,7 +61,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 - **Repository를 추가하면 `DataModule.bootstrap()`에 반드시 등록한다.** 빠뜨려도 컴파일은 통과하고 런타임에 실패한다.
 - 서버와 맞추는 사용자 데이터는 **기기에 남긴 값을 기준**으로 둔다(로컬 우선). Repository가 기기에 먼저 쓰고 서버와 동기화하며, 보내지 못한 변경은 남겨 두었다가 다음 동기화에서 보낸다. Feature는 `ObserveXxxUseCase`로 값을 구독하고 출처를 알지 않는다. 언제 동기화할지는 App의 `RootFeature`가 정한다. 사례는 기기 설정(`SettingRepository`)과 집중 세션 완료(`FocusSessionRepository.completeSession`)다.
 - 위젯 확장은 앱의 계층(Feature, Domain, Data)을 링크하지 않는다. 앱이 App Group 저장소에 남긴 상태만 읽어 그리고, 누르면 딥링크(`hyperfocus://focus/...`)로 앱을 연다. 상태를 남기는 일은 기기 기능이라 Feature의 Client(`FocusWidgetClient`)가 하고, 딥링크와 홈 화면 Quick Action은 App의 `RootFeature`가 받는다.
-- 분석 이벤트는 Reducer가 `AnalyticsClient`로 보낸다. Domain과 Data에서는 보내지 않는다. 이벤트는 보내는 모듈이 `AnalyticsEvent`의 extension으로 정의하고, 이름과 속성 키는 원본 앱과 같게 둔다(대시보드가 이어진다). Amplitude SDK는 App만 링크하고 `HyperFocusApp.init`에서 `prepareDependencies`로 넣는다. 넣지 않은 앱(Example)과 테스트는 아무 데도 보내지 않는다. 계정 식별(`setUserID`)은 App의 `RootFeature`가 한다.
+- 분석 이벤트는 Reducer가 `AnalyticsClient`로 보낸다. Domain과 Data에서는 보내지 않는다. 이벤트는 보내는 모듈이 `AnalyticsEvent`의 extension으로 정의하고, 이름과 속성 키는 원본 앱과 같게 둔다(대시보드가 이어진다). Amplitude SDK는 App만 링크하고 `HyperFocusApp.init`에서 `prepareDependencies`로 넣는다. 넣지 않은 앱(Example)과 테스트는 아무 데도 보내지 않는다. 계정 식별(`setUserID`)은 App의 `RootFeature`가 한다. 이벤트에 실을 값이 Domain이나 Data 안에만 있으면 포트가 그 값을 돌려주게 하고(예: `ReviewPromptDecision`, `AppleSignInOutcome`), 화면을 거치지 않고도 일어나는 일은 앱 전역 이벤트로 알려 `RootFeature`가 남긴다(예: 세션 완료의 `FocusCompletionReport`).
 - 에러는 계층을 넘을 때마다 받는 쪽의 언어로 바꾼다: `APIError`(CoreNetwork) → Domain 에러(Data에서 변환, 원본 로깅) → 화면 상태와 사용자 문구(Feature). 계층 사이에서는 던지지 않고 `Result`로 돌려준다(CoreNetwork는 `Result<_, APIError>`, Repository·UseCase 포트는 `Result<_, DomainError>`). 세션 만료는 앱 전역 이벤트로 App의 `RootFeature`가 처리한다.
 
 | 로직 | 위치 |

@@ -20,7 +20,7 @@ struct SettingFeatureSignInTests {
         } withDependencies: {
             $0.signInWithAppleUseCase.execute = {
                 received.setValue($0)
-                return .success(())
+                return .success(.linked)
             }
             $0.fetchProfileUseCase.execute = { .success(.mock) }
         }
@@ -41,7 +41,7 @@ struct SettingFeatureSignInTests {
         let store = TestStore(initialState: SettingFeature.State()) {
             SettingFeature()
         } withDependencies: {
-            $0.signInWithAppleUseCase.execute = { _ in .success(()) }
+            $0.signInWithAppleUseCase.execute = { _ in .success(.linked) }
             $0.fetchProfileUseCase.execute = { .failure(.offline) }
         }
 

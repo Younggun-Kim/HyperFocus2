@@ -147,6 +147,7 @@ struct FocusHomeFeatureTests {
             $0.selectedGoal = Fixture.reading
             $0.goal = "Reading"
             $0.selectedDuration = FocusDuration.defaults[2]
+            $0.hasTrackedGoalInput = true
         }
     }
 
@@ -160,6 +161,7 @@ struct FocusHomeFeatureTests {
             $0.selectedGoal = unknownDuration
             $0.goal = "Running"
             $0.selectedDuration = FocusDuration.defaults[0]
+            $0.hasTrackedGoalInput = true
         }
     }
 
@@ -172,6 +174,7 @@ struct FocusHomeFeatureTests {
         await store.send(.view(.goalChanged("Reading a book"))) {
             $0.goal = "Reading a book"
             $0.selectedGoal = nil
+            $0.hasTrackedGoalInput = true
         }
     }
 
@@ -182,6 +185,7 @@ struct FocusHomeFeatureTests {
         await store.send(.view(.goalChanged(maxLength + "bc"))) {
             $0.goal = maxLength
             $0.toast = "Goal can be up to 60 characters."
+            $0.hasTrackedGoalInput = true
         }
         await store.send(.view(.toastDismissed)) {
             $0.toast = nil
@@ -193,6 +197,7 @@ struct FocusHomeFeatureTests {
 
         await store.send(.view(.durationTapped(FocusDuration.defaults[1]))) {
             $0.selectedDuration = FocusDuration.defaults[1]
+            $0.isDurationCustomized = true
         }
     }
 

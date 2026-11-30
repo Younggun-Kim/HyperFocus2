@@ -65,6 +65,7 @@ public struct FocusSessionDetailView: View {
                         goal: store.session.goal
                     ),
                     onSelect: { store.send(.view(.satisfactionTapped($0))) },
+                    onShare: { store.send(.view(.shareTapped)) },
                     onFinish: { store.send(.view(.finishTapped)) },
                     onRest: { store.send(.view(.restTapped)) },
                     onFeedback: { store.send(.view(.feedbackTapped)) }
@@ -149,7 +150,9 @@ public struct FocusSessionDetailView: View {
             $0.fetchFocusMilestoneUseCase.execute = { _, minute in
                 .success(FocusMilestone(id: "preview", minute: minute, message: "Engine's warming up!"))
             }
-            $0.claimReviewPromptUseCase.execute = { _, _ in .success(false) }
+            $0.claimReviewPromptUseCase.execute = { _, _ in
+                .success(ReviewPromptDecision(verdict: .alreadyPromptedThisVersion, completedSessionCount: 1))
+            }
         }
     )
 }

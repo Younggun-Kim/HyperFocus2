@@ -18,9 +18,11 @@ extension DependencyValues {
         fetchFocusSoundFileUseCase.execute = { _ in .failure(.unknown) }
         selectFocusSoundUseCase.execute = { _ in .success(()) }
         fetchFocusMilestoneUseCase.execute = { _, _ in .failure(.unknown) }
-        claimReviewPromptUseCase.execute = { _, _ in .success(false) }
+        claimReviewPromptUseCase.execute = { _, _ in
+            .success(ReviewPromptDecision(verdict: .alreadyPromptedThisVersion, completedSessionCount: 1))
+        }
         audioPlayer = AudioPlayerClient(playBackground: { _ in }, stopBackground: {}, playAlarm: { _ in }, stopAll: {})
-        systemPrompt = SystemPromptClient(requestReview: {}, requestNotificationPermission: {})
+        systemPrompt = SystemPromptClient(requestReview: { true }, requestNotificationPermission: { _ in })
     }
 }
 

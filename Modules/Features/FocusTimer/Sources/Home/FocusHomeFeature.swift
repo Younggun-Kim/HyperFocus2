@@ -5,6 +5,7 @@
 //  Created by 김영건 on 11/24/26.
 //
 
+import Analytics
 import BaseFeature
 import ComposableArchitecture
 import Domain
@@ -34,9 +35,24 @@ public struct FocusHomeFeature {
         var handledClaimIDs: Set<FocusSession.ID> = []
         /// 화면 아래에 잠깐 띄우는 안내. 뷰가 시간이 지나면 `toastDismissed`로 지운다.
         var toast: String?
+        /// 미리 골라 둔 시간을 사용자가 바꿨다. 시작 이벤트에 싣는다.
+        var isDurationCustomized = false
+        /// 이번에 화면이 보인 뒤로 목표를 건드린 것을 이미 알렸다.
+        var hasTrackedGoalInput = false
 
         var durations: [FocusDuration] {
             suggestions?.durations ?? []
+        }
+
+        var hasGoalText: Bool {
+            !goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        /// 지금 시작하면 시작 이벤트에 싣는 값
+        var startContext: FocusStartContext {
+            let titleSource: FocusStartContext.TitleSource =
+                selectedGoal != nil ? .reasonChip : hasGoalText ? .custom : .none
+            return FocusStartContext(titleSource: titleSource, isTimeCustomized: isDurationCustomized)
         }
 
         public init() {}
@@ -101,6 +117,7 @@ public struct FocusHomeFeature {
     @Dependency(\.claimFocusSessionUseCase) var claimFocusSessionUseCase
     @Dependency(\.observeSettingUseCase) var observeSettingUseCase
     @Dependency(\.focusWidget) var focusWidget
+    @Dependency(\.analyticsClient) var analyticsClient
 
     enum CancelID {
         case fetchSuggestions
@@ -123,7 +140,7 @@ public struct FocusHomeFeature {
                         goal: quickStart.goal ?? "",
                         targetDurationSeconds: quickStart.durationSeconds
                     )
-                    await send(.effect(.startResponse(startFocusSessionUseCase.execute(request))))
+                    await send(.effect(.startResponse(start(request, context: .untouched))))
                 }
 
             case let .sessionEnded(end):
@@ -176,25 +193,35 @@ public struct FocusHomeFeature {
     private func viewAction(_ state: inout State, _ action: Action.ViewAction) -> Effect<Action> {
         switch action {
         case .task:
+            state.hasTrackedGoalInput = false
             return .merge(fetchSuggestions(), fetchClaimable(), observeSetting())
 
         case let .goalChanged(goal):
             changeGoal(&state, to: goal)
-            return .none
+            guard !state.goal.isEmpty else { return .none }
+            return trackGoalInput(&state, fromSuggestion: false)
 
         case let .goalSuggestionTapped(suggestion):
             selectGoalSuggestion(&state, suggestion)
-            return .none
+            return trackGoalInput(&state, fromSuggestion: true)
 
         case let .durationTapped(duration):
+            guard state.selectedDuration != duration else { return .none }
             state.selectedDuration = duration
-            return .none
+            state.isDurationCustomized = true
+            return track(.selectFocusTime(durationSeconds: duration.seconds))
 
         case .startTapped:
             if state.setting.hapticEnabled {
                 state.startHapticAccessory.toggle()
             }
-            return startSession(&state)
+            // 누른 것을 먼저 남긴다. 시작 이벤트는 세션이 만들어진 뒤에야 나간다.
+            let click = AnalyticsEvent.clickStartFocus(
+                hasGoalText: state.hasGoalText,
+                context: state.startContext,
+                targetDurationSeconds: state.selectedDuration?.seconds
+            )
+            return .merge(track(click), startSession(&state))
 
         case .claimSaveTapped:
             guard let session = state.claimable else { return .none }
@@ -244,12 +271,44 @@ public struct FocusHomeFeature {
         }
         guard let duration = state.selectedDuration else {
             state.toast = Message.noDurationSelected
-            return .none
+            return track(.startFocusBlocked(hasGoalText: state.hasGoalText))
         }
         state.isStarting = true
         let request = FocusSessionStart(goal: state.goal, targetDurationSeconds: duration.seconds)
-        return .run { send in
-            await send(.effect(.startResponse(startFocusSessionUseCase.execute(request))))
+        return .run { [context = state.startContext] send in
+            await send(.effect(.startResponse(start(request, context: context))))
+        }
+    }
+
+    /// 세션을 시작하고 결과를 분석 이벤트로 남긴다. 기기에서 만든 세션과 이어받은 세션도 시작으로 남는다.
+    private func start(
+        _ request: FocusSessionStart,
+        context: FocusStartContext
+    ) async -> Result<FocusSession, DomainError> {
+        let result = await startFocusSessionUseCase.execute(request)
+        switch result {
+        case let .success(session):
+            analyticsClient.track(.startFocusSession(session, context: context))
+        case .failure(.cancelled):
+            break
+        case let .failure(error):
+            analyticsClient.track(
+                .startFocusFailed(reason: error.analyticsReason, targetDurationSeconds: request.targetDurationSeconds)
+            )
+        }
+        return result
+    }
+
+    /// 목표를 건드린 것은 화면이 보일 때마다 한 번만 남긴다.
+    private func trackGoalInput(_ state: inout State, fromSuggestion: Bool) -> Effect<Action> {
+        guard !state.hasTrackedGoalInput else { return .none }
+        state.hasTrackedGoalInput = true
+        return track(.inputFocusGoal(fromSuggestion: fromSuggestion))
+    }
+
+    private func track(_ event: AnalyticsEvent) -> Effect<Action> {
+        .run { _ in
+            analyticsClient.track(event)
         }
     }
 
@@ -259,7 +318,10 @@ public struct FocusHomeFeature {
         switch action {
         case let .suggestionsResponse(.success(suggestions)):
             applySuggestions(&state, suggestions)
-            return .none
+            let fallback = suggestions.durationFailure.map {
+                track(.suggestionTimesFallback(reason: $0.analyticsReason))
+            }
+            return .merge(track(.viewHome(history: suggestions.history)), fallback ?? .none)
 
         case .suggestionsResponse(.failure):
             // 알리지 않는다. 화면이 다시 보이면 또 받는다.
@@ -345,7 +407,11 @@ public struct FocusHomeFeature {
 
     private func claim(_ session: FocusSession) -> Effect<Action> {
         .run { send in
-            await send(.effect(.claimResponse(session.id, claimFocusSessionUseCase.execute(session.id))))
+            let result = await claimFocusSessionUseCase.execute(session.id)
+            if case .success = result {
+                analyticsClient.track(.claimPastSession(session))
+            }
+            await send(.effect(.claimResponse(session.id, result)))
         }
     }
 }

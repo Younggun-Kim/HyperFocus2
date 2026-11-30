@@ -1,3 +1,4 @@
+import Analytics
 import BaseFeature
 import ComposableArchitecture
 import Domain
@@ -95,6 +96,7 @@ public struct FocusRestFeature {
     @Dependency(\.skipFocusRestUseCase) var skipFocusRestUseCase
     @Dependency(\.completeFocusRestUseCase) var completeFocusRestUseCase
     @Dependency(\.extendFocusRestUseCase) var extendFocusRestUseCase
+    @Dependency(\.analyticsClient) var analyticsClient
     @Dependency(\.continuousClock) var clock
     @Dependency(\.date.now) var now
 
@@ -138,9 +140,11 @@ public struct FocusRestFeature {
             state.hasStarted = true
             // 서버 응답을 기다리지 않고 쉬기 시작한다. 휴식은 서버 없이도 잴 수 있다.
             // 기기에서만 만든 세션은 서버에 없어 휴식도 서버에 남기지 않는다.
-            guard !state.session.isLocal else { return startTimer(&state) }
+            let started = track(.startRestTimer(state.session))
+            guard !state.session.isLocal else { return .merge(startTimer(&state), started) }
             return .merge(
                 startTimer(&state),
+                started,
                 .run { [id = state.session.id] send in
                     await send(.effect(.startResponse(startFocusRestUseCase.execute(id))))
                 }
@@ -205,7 +209,11 @@ public struct FocusRestFeature {
             state.rest?.targetDurationSeconds = extended.targetDurationSeconds
             state.rest?.canExtend = extended.canExtend
             state.endDate = nil
-            return startTimer(&state)
+            // 더 쉬기로 한 것도 휴식 한 번이 끝난 것으로 남긴다.
+            return .merge(
+                startTimer(&state),
+                track(.endRestTimer(state.session, reason: "extended", elapsedSeconds: state.elapsedSeconds))
+            )
 
         case let .extendResponse(.failure(error)):
             // 화면에 남긴다. 완료 버튼으로 어떻게 끝낼지 다시 고를 수 있다.
@@ -255,8 +263,15 @@ public struct FocusRestFeature {
         state.isBusy = true
         state.endDate = nil
         state.alert = nil
+        let reason =
+            switch end {
+            case .skipped: "skipped"
+            case .nextTask: "next_task"
+            case .resumeFlow: "resume_flow"
+            }
         return .merge(
             .cancel(id: CancelID.timer),
+            track(.endRestTimer(state.session, reason: reason, elapsedSeconds: state.elapsedSeconds)),
             .run { [restID = state.rest?.id, seconds = state.elapsedSeconds] send in
                 if let restID {
                     switch end {
@@ -267,6 +282,12 @@ public struct FocusRestFeature {
                 await send(.effect(.endReported(end)))
             }
         )
+    }
+
+    private func track(_ event: AnalyticsEvent) -> Effect<Action> {
+        .run { _ in
+            analyticsClient.track(event)
+        }
     }
 
     private func extend(_ state: inout State) -> Effect<Action> {
