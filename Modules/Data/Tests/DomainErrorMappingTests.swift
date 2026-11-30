@@ -6,7 +6,7 @@ import Testing
 struct DomainErrorMappingTests {
     @Test(arguments: [
         (APIError.networkError("timeout"), DomainError.offline),
-        (.tokenNotFound, .unauthorized),
+        (.tokenNotFound, .signedOut),
         (.sessionExpired, .unauthorized),
         (.httpError(statusCode: 401, message: nil), .unauthorized),
         (.httpError(statusCode: 403, message: nil), .unauthorized),
@@ -14,7 +14,9 @@ struct DomainErrorMappingTests {
         (.httpError(statusCode: 400, message: "잘못된 값"), .invalid),
         (.httpError(statusCode: 409, message: nil), .conflict),
         (.httpError(statusCode: 422, message: nil), .invalid),
-        (.httpError(statusCode: 500, message: nil), .unknown),
+        (.httpError(statusCode: 500, message: nil), .serverUnavailable),
+        (.httpError(statusCode: 503, message: nil), .serverUnavailable),
+        (.httpError(statusCode: 418, message: nil), .unknown),
         (.decodingError("bad"), .unknown),
         (.unknown("?"), .unknown),
         (.cancelled, .cancelled),

@@ -91,7 +91,7 @@ private extension DomainError {
     var isRejection: Bool {
         switch self {
         case .notFound, .invalid, .conflict: true
-        case .offline, .unauthorized, .unknown, .cancelled: false
+        case .offline, .serverUnavailable, .unauthorized, .signedOut, .unknown, .cancelled: false
         }
     }
 }
