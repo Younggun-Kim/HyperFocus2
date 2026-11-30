@@ -6,6 +6,7 @@ import SessionLog
 import Setting
 import Survey
 import Testing
+import WidgetShared
 @testable import HyperFocus
 
 @MainActor
@@ -773,6 +774,80 @@ private extension TestStore where State == RootFeature.State, Action == RootFeat
     func receiveLogPrefetch() async {
         await receive(\.log.prefetch)
         await receive(\.log.effect.dashboardResponse)
+    }
+}
+
+// MARK: - 빠른 시작
+
+@MainActor
+struct RootQuickStartTests {
+    /// 스플래시가 끝나 메인이 보이는 상태
+    private var mainState: RootFeature.State {
+        var state = RootFeature.State.updateChecked
+        state.isSplashFinished = true
+        state.isSignInChecked = true
+        return state
+    }
+
+    @Test func 위젯이_앱을_열면_타이머_탭에서_세션을_바로_시작해_집중_화면을_띄운다() async {
+        var state = mainState
+        state.selectedTab = .log
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        } withDependencies: {
+            $0.startFocusSessionUseCase.execute = { _ in .success(.focusMock) }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.urlOpened(FocusDeepLink.start.url))) {
+            $0.selectedTab = .timer
+            // 새로 시작하기로 했으니 하던 세션을 찾아 띄우지 않는다.
+            $0.isFocusRestoreChecked = true
+        }
+        await store.receive(\.timer.quickStartRequested)
+        await store.receive(\.timer.delegate.sessionStarted) {
+            $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock))
+        }
+    }
+
+    @Test func 스플래시_도중에_열리면_메인으로_넘어간_뒤에_시작한다() async {
+        var state = RootFeature.State.updateChecked
+        state.isSignInChecked = true
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        } withDependencies: {
+            $0.startFocusSessionUseCase.execute = { _ in .success(.focusMock) }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.urlOpened(FocusDeepLink.start.url))) {
+            $0.hasPendingQuickStart = true
+        }
+        await store.send(.splash(.delegate(.finished))) {
+            $0.isSplashFinished = true
+            $0.hasPendingQuickStart = false
+            $0.isFocusRestoreChecked = true
+        }
+        await store.receive(\.timer.quickStartRequested)
+        await store.receive(\.timer.delegate.sessionStarted)
+    }
+
+    @Test func 집중_화면이_떠_있으면_새로_시작하지_않는다() async {
+        var state = mainState
+        state.focus = .session(FocusSessionDetailFeature.State(session: .focusMock))
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        }
+
+        await store.send(.view(.urlOpened(FocusDeepLink.start.url)))
+    }
+
+    @Test func 진행_중인_세션을_보여_달라는_주소는_앱을_여는_것으로_끝난다() async {
+        let store = TestStore(initialState: mainState) {
+            RootFeature()
+        }
+
+        await store.send(.view(.urlOpened(FocusDeepLink.detail.url)))
     }
 }
 

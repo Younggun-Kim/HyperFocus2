@@ -9,6 +9,7 @@ import BaseFeature
 import ComposableArchitecture
 import Domain
 import Foundation
+import WidgetShared
 
 @Reducer
 public struct FocusHomeFeature {
@@ -43,6 +44,8 @@ public struct FocusHomeFeature {
 
     public enum Action {
         /// 시작한 세션이 끝났다. 집중 화면이 알린 끝난 방법을 부모가 그대로 넘긴다.
+        /// 위젯이나 홈 화면 Quick Action에서 바로 시작하려 한다. 마지막으로 시작한 목표와 시간을 쓴다.
+        case quickStartRequested
         case sessionEnded(FocusSessionDetailFeature.Action.Delegate)
         /// 세션에 이어진 휴식이 끝났다. 휴식 화면이 알린 끝난 방법을 부모가 그대로 넘긴다.
         case restEnded(FocusRestFeature.Action.Delegate)
@@ -97,6 +100,7 @@ public struct FocusHomeFeature {
     @Dependency(\.startFocusSessionUseCase) var startFocusSessionUseCase
     @Dependency(\.claimFocusSessionUseCase) var claimFocusSessionUseCase
     @Dependency(\.observeSettingUseCase) var observeSettingUseCase
+    @Dependency(\.focusWidget) var focusWidget
 
     enum CancelID {
         case fetchSuggestions
@@ -109,6 +113,19 @@ public struct FocusHomeFeature {
     public var body: some ReducerOf<Self> {
         Reduce { state, action in
             switch action {
+            case .quickStartRequested:
+                // 이미 시작했거나 시작하는 중이면 그대로 둔다. 화면을 보고 누른 것이 아니라 알리지 않는다.
+                guard !state.isStarting, state.startedSession == nil else { return .none }
+                state.isStarting = true
+                return .run { send in
+                    let quickStart = await focusWidget.quickStart()
+                    let request = FocusSessionStart(
+                        goal: quickStart.goal ?? "",
+                        targetDurationSeconds: quickStart.durationSeconds
+                    )
+                    await send(.effect(.startResponse(startFocusSessionUseCase.execute(request))))
+                }
+
             case let .sessionEnded(end):
                 state.startedSession = nil
                 switch end {
@@ -260,7 +277,7 @@ public struct FocusHomeFeature {
         case let .startResponse(.success(session)):
             state.isStarting = false
             state.startedSession = session
-            return .send(.delegate(.sessionStarted(session)))
+            return .merge(rememberQuickStart(session), .send(.delegate(.sessionStarted(session))))
 
         case let .startResponse(.failure(error)):
             state.isStarting = false
@@ -316,6 +333,14 @@ public struct FocusHomeFeature {
             }
         }
         .cancellable(id: CancelID.observeSetting, cancelInFlight: true)
+    }
+
+    /// 다음에 위젯에서 바로 시작할 때 이 세션의 목표와 시간을 쓴다. 목표 시간이 없는 세션은 남기지 않는다.
+    private func rememberQuickStart(_ session: FocusSession) -> Effect<Action> {
+        guard let seconds = session.targetDurationSeconds else { return .none }
+        return .run { _ in
+            await focusWidget.rememberQuickStart(FocusQuickStart(goal: session.goal, durationSeconds: seconds))
+        }
     }
 
     private func claim(_ session: FocusSession) -> Effect<Action> {

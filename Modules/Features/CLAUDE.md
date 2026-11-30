@@ -6,6 +6,7 @@
 
 - `@Dependency`로는 **UseCase만** 쓴다. Repository를 직접 쓰지 않는다. 같은 Domain 모듈에 있어 그래프로는 막히지 않으니 직접 지킨다.
 - 기기 기능(소리 재생, 앱 리뷰·알림 권한 물음)은 데이터가 아니라서 Repository로 만들지 않는다. 쓰는 Feature의 `Sources/Clients`에 `internal` `@DependencyClient`로 두고, `liveValue`도 같은 파일에 둔다. 언제 부를지 정하는 규칙(예: 리뷰를 물을 차례인지)은 UseCase에 둔다. 예시: `FocusTimer/Sources/Clients`.
+- 앱 밖에 보이는 표시(홈 화면 위젯, Live Activity)도 기기 기능이다. `FocusWidgetClient`가 `WidgetShared`의 저장소에 상태를 남기고 위젯을 다시 그리게 한다. 화면 상태를 바꾸지 않아 이 Client의 `testValue`는 아무 일도 하지 않는다.
 - Feature끼리 의존하지 않는다. 화면 이동은 부모 Reducer가 자식의 delegate 액션을 받아 처리한다.
 - 다른 Feature의 화면이 필요하면 delegate로 부모에게 요청하고, 부모가 띄운 뒤 닫히면 액션으로 알려 준다. 예시: 집중 화면의 완료 시트에서 여는 피드백 화면(`feedbackRequested` → `RootFeature` → `feedbackEnded`).
 - 여러 Feature가 함께 쓰는 화면 계층 코드는 `BaseFeature`에 둔다. 화면이 없는 모듈이라 `Target.module`로 만들고(Example 없음), Domain과 TCA에만 의존한다. 특정 화면의 문구나 액션은 넣지 않는다.
