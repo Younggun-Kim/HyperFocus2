@@ -5,6 +5,14 @@ import os
 struct PendingCompletionStore: Sendable {
     /// 보내지 못한 완료 한 건. 서버에 보낼 값 그대로 남긴다.
     struct Record: Codable, Equatable, Sendable {
+        /// 기기에서 만든 세션을 서버에 만들 때 보낼 값.
+        struct LocalStart: Codable, Equatable, Sendable {
+            var clientSessionID: String
+            var name: String?
+            var targetDurationSeconds: Int?
+            var startedAt: Date
+        }
+
         var sessionID: String
         var actualDurationSeconds: Int
         /// 서버 값: `AUTO` | `MANUAL`
@@ -13,6 +21,8 @@ struct PendingCompletionStore: Sendable {
         var satisfaction: String?
         /// 세션에서 쓴 배경음의 id. 모르면 없다. 이 필드가 생기기 전에 남긴 기록에도 없다.
         var ambientSound: String?
+        /// 기기에서 만든 세션이면 있다. 서버에 세션을 먼저 만들고 완료를 보낸다. 이 필드가 생기기 전에 남긴 기록에는 없다.
+        var localStart: LocalStart?
         /// 기기에 남긴 시각. 너무 오래된 것을 버리는 기준이다.
         var savedAt: Date
     }

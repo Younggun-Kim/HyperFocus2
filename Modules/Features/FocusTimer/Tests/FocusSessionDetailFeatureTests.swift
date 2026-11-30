@@ -320,8 +320,8 @@ struct FocusSessionDetailFeatureTests {
     @Test func 시간이_다_되면_완료_시트를_누르지_않아도_완주를_보고한다() async {
         let received = LockIsolated<[(String, FocusSessionCompletion)]>([])
         let store = makeStore(initialState: runningState()) {
-            $0.completeFocusSessionUseCase.execute = { id, completion in
-                received.withValue { $0.append((id, completion)) }
+            $0.completeFocusSessionUseCase.execute = { session, completion in
+                received.withValue { $0.append((session.id, completion)) }
                 return .success(.recorded)
             }
         }
@@ -458,8 +458,8 @@ struct FocusSessionDetailFeatureTests {
         state.sheet = .completed
         state.satisfaction = .good
         let store = makeStore(initialState: state) {
-            $0.completeFocusSessionUseCase.execute = { id, completion in
-                received.setValue((id, completion))
+            $0.completeFocusSessionUseCase.execute = { session, completion in
+                received.setValue((session.id, completion))
                 return .success(.recorded)
             }
         }

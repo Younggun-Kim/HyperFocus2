@@ -438,8 +438,8 @@ public struct FocusSessionDetailFeature {
         guard !state.hasReportedTimerFinish, state.elapsedSeconds > 0 else { return .none }
         state.hasReportedTimerFinish = true
         let completion = FocusSessionCompletion(actualDurationSeconds: state.elapsedSeconds, kind: .timerFinished)
-        return .run { [id = state.session.id] send in
-            await send(.effect(.timerFinishReportResponse(completeFocusSessionUseCase.execute(id, completion))))
+        return .run { [session = state.session] send in
+            await send(.effect(.timerFinishReportResponse(completeFocusSessionUseCase.execute(session, completion))))
         }
     }
 
@@ -589,8 +589,8 @@ public struct FocusSessionDetailFeature {
             kind: state.remainingSeconds == 0 ? .timerFinished : .savedEarly,
             satisfaction: state.satisfaction
         )
-        return .run { [id = state.session.id] send in
-            let result = await completeFocusSessionUseCase.execute(id, completion)
+        return .run { [session = state.session] send in
+            let result = await completeFocusSessionUseCase.execute(session, completion)
             // 만족도를 남기지 못했어도 세션은 이미 기록돼 있다.
             await send(.effect(.completeResponse(isRecorded ? .success(.recorded) : result, thenRest: thenRest)))
         }
