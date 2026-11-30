@@ -5,16 +5,20 @@ import DependenciesMacros
 /// Feature는 이 타입을 직접 쓰지 않고 집중 세션 UseCase를 통해서만 접근한다.
 @DependencyClient
 public struct FocusSessionRepository: Sendable {
-    public var startSession: @Sendable (_ request: FocusSessionStart) async -> Result<FocusSession, DomainError> = {
-        _ in .failure(.unknown)
-    }
+    /// 시작·포기·완료의 `ambientSoundID`는 이 세션에서 쓴 배경음이다. 모르면 nil을 넘긴다.
+    public var startSession:
+        @Sendable (
+            _ request: FocusSessionStart,
+            _ ambientSoundID: FocusSound.ID?
+        ) async -> Result<FocusSession, DomainError> = { _, _ in .failure(.unknown) }
     /// 진행 중인 세션. 없으면 실패한다.
     public var fetchCurrentSession: @Sendable () async -> Result<FocusSession, DomainError> = { .failure(.unknown) }
     public var abandonSession:
         @Sendable (
             _ session: FocusSession,
-            _ reason: FocusSessionEndReason
-        ) async -> Result<Void, DomainError> = { _, _ in .failure(.unknown) }
+            _ reason: FocusSessionEndReason,
+            _ ambientSoundID: FocusSound.ID?
+        ) async -> Result<Void, DomainError> = { _, _, _ in .failure(.unknown) }
     public var pauseSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<Void, DomainError> = { _ in
         .failure(.unknown)
     }
@@ -32,8 +36,9 @@ public struct FocusSessionRepository: Sendable {
     public var completeSession:
         @Sendable (
             _ sessionID: FocusSession.ID,
-            _ completion: FocusSessionCompletion
-        ) async -> Result<FocusCompletionOutcome, DomainError> = { _, _ in .failure(.unknown) }
+            _ completion: FocusSessionCompletion,
+            _ ambientSoundID: FocusSound.ID?
+        ) async -> Result<FocusCompletionOutcome, DomainError> = { _, _, _ in .failure(.unknown) }
     /// 기기에 남은 세션 완료를 서버에 보낸다. 보내지 못한 것이 남으면 그 에러를 돌려준다.
     public var syncPendingCompletions: @Sendable () async -> Result<Void, DomainError> = { .failure(.unknown) }
     /// 끝을 보고하지 못해 기록에 남지 않은 지난 세션들

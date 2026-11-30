@@ -138,4 +138,32 @@ struct FocusSoundRepositoryTests {
         let selection = try await makeRepository(FakeAPIService(.json("{}"))).fetchSoundSelection().get()
         #expect(selection == FocusSoundSelection(backgroundID: "campfire", alarmID: "lets-go"))
     }
+
+    // MARK: - 쓴 배경음
+
+    @Test func 쓴_적이_없으면_쓴_배경음이_없다() async throws {
+        let lastUsed = try await makeRepository(FakeAPIService(.json("{}"))).fetchLastUsedBackgroundID().get()
+
+        #expect(lastUsed == nil)
+    }
+
+    @Test func 쓴_배경음은_고른_소리와_따로_남고_다시_열어도_남아_있다() async throws {
+        let repository = makeRepository(FakeAPIService(.json("{}")))
+
+        try await repository.recordUsedBackground(Self.campfire).get()
+
+        // 같은 저장소를 보는 새 Repository로 읽는다.
+        let reopened = makeRepository(FakeAPIService(.json("{}")))
+        #expect(try await reopened.fetchLastUsedBackgroundID().get() == "campfire")
+        // 고르지 않고 쓴 소리는 고른 소리로 남지 않는다.
+        #expect(try await reopened.fetchSoundSelection().get() == FocusSoundSelection())
+    }
+
+    @Test func 쓴_배경음_필드가_생기기_전에_남긴_고른_소리도_읽는다() async throws {
+        defaults.set(Data(#"{"backgroundID": "campfire"}"#.utf8), forKey: "focus.soundSelection.v1")
+        let repository = makeRepository(FakeAPIService(.json("{}")))
+
+        #expect(try await repository.fetchSoundSelection().get() == FocusSoundSelection(backgroundID: "campfire"))
+        #expect(try await repository.fetchLastUsedBackgroundID().get() == nil)
+    }
 }

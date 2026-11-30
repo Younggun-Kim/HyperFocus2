@@ -27,11 +27,11 @@ struct FocusTimerExampleApp: App {
             $0.focusSessionRepository.pauseSession = { _ in .success(()) }
             $0.focusSessionRepository.resumeSession = { _ in .success(()) }
             $0.focusSessionRepository.recordProgress = { _, _ in .success(()) }
-            $0.focusSessionRepository.completeSession = { _, _ in
+            $0.focusSessionRepository.completeSession = { _, _, _ in
                 try? await Task.sleep(for: .seconds(1))
                 return .success(.recorded)
             }
-            $0.focusSessionRepository.abandonSession = { _, _ in .success(()) }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .success(()) }
             $0.focusSessionRepository.fetchMilestone = { _, minute in
                 .success(FocusMilestone(id: "example-\(minute)", minute: minute, message: "Engine's warming up!"))
             }
@@ -39,6 +39,8 @@ struct FocusTimerExampleApp: App {
             $0.focusSoundRepository.fetchSounds = { .success(.example) }
             $0.focusSoundRepository.fetchSoundSelection = { .success(FocusSoundSelection()) }
             $0.focusSoundRepository.selectSound = { _ in .success(()) }
+            $0.focusSoundRepository.fetchLastUsedBackgroundID = { .success(nil) }
+            $0.focusSoundRepository.recordUsedBackground = { _ in .success(()) }
             // 예제 앱에는 소리 파일이 없다. 목록과 고르기만 볼 수 있다.
             $0.focusSoundRepository.fetchSoundFile = { _ in .failure(.notFound) }
             $0.focusRestRepository.startRest = { _, seconds in
@@ -51,7 +53,7 @@ struct FocusTimerExampleApp: App {
             }
             $0.reviewPromptRepository.fetchReviewPromptHistory = { .success(ReviewPromptHistory()) }
             $0.reviewPromptRepository.updateReviewPromptHistory = { _ in .success(()) }
-            $0.focusSessionRepository.startSession = { request in
+            $0.focusSessionRepository.startSession = { request, _ in
                 try? await Task.sleep(for: .seconds(1))
                 return .success(
                     FocusSession(

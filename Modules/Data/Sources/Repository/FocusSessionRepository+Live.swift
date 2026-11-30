@@ -15,8 +15,9 @@ extension FocusSessionRepository: @retroactive DependencyKey {
     ) -> Self {
         let completions = FocusCompletionSynchronizer(service: service, store: store, now: now)
         return Self(
-            startSession: { request in
-                await service.request(FocusAPI.Start(request: StartSessionRequestDTO(request)))
+            startSession: { request, ambientSoundID in
+                let request = StartSessionRequestDTO(request, ambientSound: ambientSoundID)
+                return await service.request(FocusAPI.Start(request: request))
                     .domainResult("집중 세션 시작")
                     .map { $0.toEntity() }
             },
@@ -25,12 +26,13 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                     .domainResult("진행 중인 세션 조회")
                     .map { $0.toEntity() }
             },
-            abandonSession: { session, reason in
+            abandonSession: { session, reason, ambientSoundID in
                 let request = AbandonSessionRequestDTO(
                     // 서버가 마지막으로 받은 값을 그대로 보낸다. 0을 보내면 집중한 시간이 지워진다.
                     actualDurationSeconds: session.actualDurationSeconds,
                     endReason: reason.apiValue,
-                    failReason: reason.failReasonAPIValue
+                    failReason: reason.failReasonAPIValue,
+                    ambientSound: ambientSoundID
                 )
                 return await service.request(FocusAPI.Abandon(sessionID: session.id, request: request))
                     .domainResult("집중 세션 포기")
@@ -52,7 +54,7 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                     .domainResult("집중 진행 기록")
                     .map { _ in }
             },
-            completeSession: { await completions.complete(sessionID: $0, $1) },
+            completeSession: { await completions.complete(sessionID: $0, $1, ambientSoundID: $2) },
             syncPendingCompletions: { await completions.sync() },
             fetchClaimableSessions: {
                 await service.request(FocusAPI.FetchClaimable())
