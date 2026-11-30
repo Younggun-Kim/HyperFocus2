@@ -253,8 +253,8 @@ public struct FocusHomeFeature {
             return state.claimable == nil ? .send(.delegate(.readyForPrompt)) : .none
 
         case .claimableResponse(.failure):
-            // 묻지 못해도 홈은 그대로 쓸 수 있다. 알리지 않는다.
-            return .none
+            // 묻지 못해도 홈은 그대로 쓸 수 있다. 알리지 않고, 되찾을 세션이 없을 때처럼 넘어간다.
+            return .send(.delegate(.readyForPrompt))
 
         case let .startResponse(.success(session)):
             state.isStarting = false
