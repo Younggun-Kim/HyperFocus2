@@ -15,6 +15,8 @@ public struct FocusSessionDetailFeature {
     @ObservableState
     public struct State: Equatable {
         let session: FocusSession
+        /// 앱이 꺼지기 전에 하던 세션을 이어받았다. 타이머를 돌리며 서버에 다시 시작을 알린다.
+        let isRestored: Bool
         /// 목표 시간(초)
         let totalSeconds: Int
         var remainingSeconds: Int
@@ -58,8 +60,9 @@ public struct FocusSessionDetailFeature {
         /// 배경음이 들릴 수 있는 상태다. 타이머가 돌고 파일을 다 받았을 때 실제로 난다.
         var isBackgroundSoundAudible: Bool { isBackgroundSoundOn && setting.soundEnabled }
 
-        public init(session: FocusSession) {
+        public init(session: FocusSession, isRestored: Bool = false) {
             self.session = session
+            self.isRestored = isRestored
             let totalSeconds = session.targetDurationSeconds ?? 0
             self.totalSeconds = totalSeconds
             self.remainingSeconds = max(0, totalSeconds - session.actualDurationSeconds)
@@ -226,7 +229,9 @@ public struct FocusSessionDetailFeature {
         switch action {
         case .task:
             // 타이머 화면까지 왔다는 것을 먼저 남긴다. 시작만 누르고 떠난 세션과 구분된다.
-            return .merge(recordProgress(state), startTimer(&state), observeSetting(), fetchSounds())
+            // 이어받은 세션은 멈춘 채 남아 있었을 수 있다. 여기서는 타이머가 도니 서버에도 알린다.
+            let timer = state.isRestored ? resume(&state) : startTimer(&state)
+            return .merge(recordProgress(state), timer, observeSetting(), fetchSounds())
 
         case .playTapped:
             return resume(&state)

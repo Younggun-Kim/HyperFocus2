@@ -371,7 +371,7 @@ struct RootFeatureTests {
         // 기록 요약 응답과 순서가 정해져 있지 않아 복원만 본다.
         store.exhaustivity = .off
         await store.receive(\.effect.focusSessionRestored) {
-            $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock))
+            $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock, isRestored: true))
         }
     }
 
@@ -423,7 +423,7 @@ struct RootFeatureTests {
 
         await store.send(.effect(.focusSessionRestored(.focusMock))) {
             $0.selectedTab = .timer
-            $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock))
+            $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock, isRestored: true))
         }
     }
 

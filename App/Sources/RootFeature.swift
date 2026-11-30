@@ -291,7 +291,7 @@ struct RootFeature {
             // 응답을 기다리는 사이 새 세션을 시작했으면 그 화면을 그대로 둔다.
             guard state.focus == nil else { return .none }
             state.selectedTab = .timer
-            state.focus = .session(FocusSessionDetailFeature.State(session: session))
+            state.focus = .session(FocusSessionDetailFeature.State(session: session, isRestored: true))
             return .none
         }
     }
