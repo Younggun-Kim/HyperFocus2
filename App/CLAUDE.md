@@ -7,6 +7,7 @@
 - `HyperFocusApp.init`에서 Store를 만들기 **전에** `DataModule.bootstrap()`을 호출한다. 위치를 옮기지 않는다.
 - Feature는 `RootFeature`에서 조립하고, 화면 이동은 자식의 delegate 액션으로 처리한다.
 - 메인 위를 덮는 집중 흐름(집중 화면 → 휴식 화면)은 `RootFeature.Focus` 하나로 띄운다. 덮개를 둘로 나누면 하나를 닫으며 다른 하나를 띄울 때 순서가 꼬인다. 집중 화면이 요청한 피드백 화면은 그 덮개 위에 시트로 띄운다.
+- 설문은 `RootFeature`가 언제 찾을지만 정한다. 홈이 물을 것이 없다고 알리면(`readyForPrompt`) `SurveyFeature`에 `check`를 보내고, 집중 화면을 띄울 때는 `cancelCheck`를 보낸다. 찾고, 띄우고, 답을 보내는 일은 Survey 모듈이 한다. 시트는 `RootView`의 메인에 `surveyPrompt(store:)`로 붙인다.
 - 세션 만료는 `RootFeature`가 `ObserveSessionExpiredUseCase`의 `AsyncStream`을 `.task`에서 구독해서 로그아웃과 같은 흐름(계정 비우기 → 타이머 탭 → 익명 로그인)으로 보낸다. 개별 Feature에서 처리하지 않는다.
 - 로컬 우선 데이터의 동기화 시점은 `RootFeature`가 정한다. 지금은 기기 설정을 프로필을 받았을 때(로그인 직후, 계정이 바뀐 뒤)와 로그인된 채로 앱이 다시 활성화될 때 `SyncSettingUseCase`로 맞춘다. 결과는 기다리지 않는다. 서버에 보내지 못한 집중 세션 완료도 같은 시점에 `SyncFocusCompletionsUseCase`로 보낸다.
 - 세션 도중 앱이 꺼졌을 때의 복원도 `RootFeature`가 한다. 앱을 켠 뒤 처음 프로필을 받았을 때 한 번 `FetchCurrentFocusSessionUseCase`로 찾고, 있으면 `RootFeature.Focus`로 띄운다. 응답을 기다리며 메인 진입을 막지 않는다.
