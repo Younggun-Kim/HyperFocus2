@@ -3,6 +3,7 @@ import FocusTimer
 import SessionLog
 import Setting
 import Splash
+import Survey
 import SwiftUI
 
 struct RootView: View {
@@ -53,6 +54,7 @@ struct RootView: View {
             }
         }
         .preferredColorScheme(.dark)
+        .surveyPrompt(store: store.scope(state: \.survey, action: \.survey))
         .fullScreenCover(item: $store.scope(state: \.focus, action: \.focus)) { focusStore in
             Group {
                 switch focusStore.case {

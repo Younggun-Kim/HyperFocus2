@@ -75,6 +75,8 @@ public struct FocusHomeFeature {
         public enum Delegate: Equatable {
             /// 세션이 시작됐다. 집중 화면으로 옮기는 것은 부모가 한다.
             case sessionStarted(FocusSession)
+            /// 되찾을지 물을 세션이 없다. 홈 위에 띄운 것이 없어 다른 것을 물어도 된다.
+            case readyForPrompt
         }
     }
 
@@ -241,7 +243,7 @@ public struct FocusHomeFeature {
         case let .claimableResponse(.success(sessions)):
             let handledIDs = state.handledClaimIDs
             state.claimable = sessions.first { !handledIDs.contains($0.id) }
-            return .none
+            return state.claimable == nil ? .send(.delegate(.readyForPrompt)) : .none
 
         case .claimableResponse(.failure):
             // 묻지 못해도 홈은 그대로 쓸 수 있다. 알리지 않는다.

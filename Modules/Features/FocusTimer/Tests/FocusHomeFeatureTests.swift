@@ -102,6 +102,23 @@ struct FocusHomeFeatureTests {
         #expect(store.state.claimable == nil)
     }
 
+    @Test func 되찾을지_물을_세션이_없으면_다른_것을_물어도_된다고_알린다() async {
+        var state = loadedState
+        state.handledClaimIDs = ["claimable-1"]
+        let store = makeStore(initialState: state)
+
+        await store.send(.effect(.claimableResponse(.success([Fixture.claimable]))))
+        await store.receive(\.delegate.readyForPrompt)
+    }
+
+    @Test func 되찾을지_묻는_동안에는_다른_것을_물어도_된다고_알리지_않는다() async {
+        let store = makeStore(initialState: loadedState)
+
+        await store.send(.effect(.claimableResponse(.success([Fixture.claimable])))) {
+            $0.claimable = Fixture.claimable
+        }
+    }
+
     @Test func 되찾을_세션을_받지_못하면_알리지_않는다() async {
         let store = makeStore(initialState: loadedState) {
             $0.fetchClaimableSessionsUseCase.execute = { .failure(.offline) }

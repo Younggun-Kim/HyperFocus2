@@ -3,6 +3,7 @@ import Splash
 import FocusTimer
 import SessionLog
 import Setting
+import Survey
 import Domain
 import Foundation
 
@@ -42,6 +43,7 @@ struct RootFeature {
         var timer = FocusHomeFeature.State()
         var log = SessionLogHomeFeature.State()
         var logPath = StackState<LogPath.State>()
+        var survey = SurveyFeature.State()
 
         /// 스플래시 연출이 끝났다.
         var isSplashFinished = false
@@ -83,6 +85,7 @@ struct RootFeature {
         case timer(FocusHomeFeature.Action)
         case log(SessionLogHomeFeature.Action)
         case logPath(StackActionOf<LogPath>)
+        case survey(SurveyFeature.Action)
         case alert(PresentationAction<Alert>)
         case focus(PresentationAction<Focus.Action>)
         case feedback(PresentationAction<FeedbackFeature.Action>)
@@ -130,6 +133,7 @@ struct RootFeature {
         Scope(state: \.splash, action: \.splash) { SplashFeature() }
         Scope(state: \.timer, action: \.timer) { FocusHomeFeature() }
         Scope(state: \.log, action: \.log) { SessionLogHomeFeature() }
+        Scope(state: \.survey, action: \.survey) { SurveyFeature() }
 
         Reduce { state, action in
             switch action {
@@ -181,7 +185,13 @@ struct RootFeature {
 
             case let .timer(.delegate(.sessionStarted(session))):
                 state.focus = .session(FocusSessionDetailFeature.State(session: session))
-                return .none
+                // 찾던 설문이 있어도 집중 화면 위에는 띄우지 않는다.
+                return .send(.survey(.cancelCheck))
+
+            case .timer(.delegate(.readyForPrompt)):
+                // 집중 화면이 덮고 있으면 찾지 않는다. 홈이 다시 보일 때 찾는다.
+                guard state.focus == nil else { return .none }
+                return .send(.survey(.check))
 
             case let .focus(.presented(.session(.delegate(end)))):
                 switch end {
@@ -213,7 +223,7 @@ struct RootFeature {
             case .feedback(.dismiss):
                 return feedbackEnded(state, sent: false)
 
-            case .splash, .timer, .log, .logPath, .alert, .focus, .feedback:
+            case .splash, .timer, .log, .logPath, .survey, .alert, .focus, .feedback:
                 return .none
             }
         }
@@ -292,7 +302,7 @@ struct RootFeature {
             guard state.focus == nil else { return .none }
             state.selectedTab = .timer
             state.focus = .session(FocusSessionDetailFeature.State(session: session, isRestored: true))
-            return .none
+            return .send(.survey(.cancelCheck))
         }
     }
 
@@ -387,6 +397,8 @@ private extension RootFeature.State {
         // 이전 계정의 기록이 남아 보이지 않게 비운다.
         log = SessionLogHomeFeature.State()
         logPath.removeAll()
+        // 다음 계정에게는 그 계정의 설문을 다시 찾는다.
+        survey = SurveyFeature.State()
         selectedTab = .timer
     }
 }

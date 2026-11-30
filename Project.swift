@@ -35,6 +35,7 @@ let project = Project(
                 .target(name: "FocusTimer"),
                 .target(name: "SessionLog"),
                 .target(name: "Setting"),
+                .target(name: "Survey"),
                 .target(name: "Domain"),
                 .target(name: "Data"),
                 .external(name: "ComposableArchitecture"),
@@ -62,6 +63,7 @@ let project = Project(
                 .target(name: "FocusTimer"),
                 .target(name: "SessionLog"),
                 .target(name: "Setting"),
+                .target(name: "Survey"),
                 .target(name: "Domain"),
                 .external(name: "ComposableArchitecture"),
             ]
@@ -106,6 +108,13 @@ let project = Project(
         name: "Setting",
         dependencies: [
             .target(name: "BaseFeature"),
+            .target(name: "Domain"),
+            .target(name: "DesignSystem"),
+        ],
+    )
+    + Target.feature(
+        name: "Survey",
+        dependencies: [
             .target(name: "Domain"),
             .target(name: "DesignSystem"),
         ],
