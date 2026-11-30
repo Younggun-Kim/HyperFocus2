@@ -33,9 +33,10 @@ public struct FocusSessionRepository: Sendable {
         ) async -> Result<Void, DomainError> = { _, _ in .failure(.unknown) }
     /// 세션을 기록에 남기며 끝낸다. 기기에 먼저 남기고 서버에 보낸다.
     /// 서버에 닿지 못하면 `savedOnDevice`를 돌려주고, 서버가 거절했을 때만 실패한다.
+    /// 기기에서 만든 세션(`isLocal`)은 서버에 세션을 먼저 만들고 끝낸다.
     public var completeSession:
         @Sendable (
-            _ sessionID: FocusSession.ID,
+            _ session: FocusSession,
             _ completion: FocusSessionCompletion,
             _ ambientSoundID: FocusSound.ID?
         ) async -> Result<FocusCompletionOutcome, DomainError> = { _, _, _ in .failure(.unknown) }

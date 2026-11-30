@@ -9,6 +9,33 @@ struct FocusCompletionSyncTests {
     private static let okJSON = #"{"success": true, "data": {"id": "session-1"}}"#
     private static let savedAt = Date(timeIntervalSince1970: 1_770_080_400)
     private static let offline = FakeAPIService.Reply.failure(.networkError("offline"))
+    private static let session = FocusSession(id: "session-1", startedAt: savedAt)
+
+    /// 서버에 닿지 못해 기기에서 만든 세션.
+    private static let localUUID = UUID(uuidString: "11111111-2222-3333-4444-555555555555")!
+    private static let localSession = FocusSession.local(
+        FocusSessionStart(goal: "Reading", targetDurationSeconds: 1500),
+        uuid: localUUID,
+        startedAt: Date(timeIntervalSince1970: 1_770_080_400)  // 2026-02-03T01:00:00Z
+    )
+    private static let localStart = PendingCompletionStore.Record.LocalStart(
+        clientSessionID: localUUID.uuidString,
+        name: "Reading",
+        targetDurationSeconds: 1500,
+        startedAt: localSession.startedAt
+    )
+    /// 기기에서 만든 세션을 올렸을 때 서버가 돌려주는 세션.
+    private static let createdJSON = FakeAPIService.Reply.json(
+        #"""
+        {"success": true, "data": {
+          "id": "server-1",
+          "name": "Reading",
+          "targetDurationSeconds": 1500,
+          "actualDurationSeconds": 0,
+          "startedAt": "2026-02-03T01:00:00Z"
+        }}
+        """#
+    )
 
     /// 테스트마다 따로 쓰는 UserDefaults. 다른 테스트나 앱의 값과 섞이지 않는다.
     private let defaults: UserDefaults
@@ -31,6 +58,7 @@ struct FocusCompletionSyncTests {
         _ sessionID: String = "session-1",
         satisfaction: String? = nil,
         ambientSound: String? = nil,
+        localStart: PendingCompletionStore.Record.LocalStart? = nil,
         savedAt: Date = savedAt
     ) -> PendingCompletionStore.Record {
         .init(
@@ -39,6 +67,7 @@ struct FocusCompletionSyncTests {
             completionType: "AUTO",
             satisfaction: satisfaction,
             ambientSound: ambientSound,
+            localStart: localStart,
             savedAt: savedAt
         )
     }
@@ -56,7 +85,7 @@ struct FocusCompletionSyncTests {
         let (repository, service) = makeRepository(.json(Self.okJSON))
         let completion = FocusSessionCompletion(actualDurationSeconds: 1500, kind: kind)
 
-        let outcome = try await repository.completeSession("session-1", completion, "rain").get()
+        let outcome = try await repository.completeSession(Self.session, completion, "rain").get()
 
         #expect(outcome == .recorded)
         #expect(service.endpoints.count == 1)
@@ -78,7 +107,7 @@ struct FocusCompletionSyncTests {
         var completion = completion
         completion.satisfaction = .hyperfocus
 
-        _ = try await repository.completeSession("session-1", completion, nil).get()
+        _ = try await repository.completeSession(Self.session, completion, nil).get()
 
         #expect(service.endpoints.first is FocusAPI.Complete)
         let endpoint = try #require(service.endpoints.last as? FocusAPI.Rate)
@@ -92,7 +121,7 @@ struct FocusCompletionSyncTests {
         var completion = completion
         completion.satisfaction = .good
 
-        let outcome = try await repository.completeSession("session-1", completion, nil).get()
+        let outcome = try await repository.completeSession(Self.session, completion, nil).get()
 
         #expect(outcome == .recorded)
         #expect(store.load().isEmpty)
@@ -103,7 +132,7 @@ struct FocusCompletionSyncTests {
         var completion = completion
         completion.satisfaction = .good
 
-        let outcome = try await repository.completeSession("session-1", completion, "rain").get()
+        let outcome = try await repository.completeSession(Self.session, completion, "rain").get()
 
         #expect(outcome == .savedOnDevice)
         #expect(store.load() == [record(satisfaction: "GOOD", ambientSound: "rain")])
@@ -113,7 +142,7 @@ struct FocusCompletionSyncTests {
         let (repository, _) = makeRepository(.failure(.httpError(statusCode: 404, message: nil)))
 
         await #expect(throws: DomainError.notFound) {
-            try await repository.completeSession("session-1", completion, nil).get()
+            try await repository.completeSession(Self.session, completion, nil).get()
         }
         #expect(store.load().isEmpty)
     }
@@ -186,6 +215,109 @@ struct FocusCompletionSyncTests {
         #expect(store.load().isEmpty)
     }
 
+    // MARK: - 기기에서 만든 세션
+
+    @Test func 기기에서_만든_세션을_끝내면_서버에_세션을_만들고_완료와_만족도를_보낸다() async throws {
+        let (repository, service) = makeRepository(Self.createdJSON, .json(Self.okJSON))
+        var completion = completion
+        completion.satisfaction = .good
+
+        let outcome = try await repository.completeSession(Self.localSession, completion, "rain").get()
+
+        #expect(outcome == .recorded)
+        #expect(service.endpoints.count == 3)
+        let start = try #require(service.endpoints[0] as? FocusAPI.Start)
+        let expected = StartSessionRequestDTO(
+            name: "Reading",
+            targetDurationSeconds: 1500,
+            inputMethod: "CHIP",
+            ambientSound: "rain",
+            clientSessionId: "11111111-2222-3333-4444-555555555555",
+            startedAt: "2026-02-03T01:00:00Z"
+        )
+        #expect(start.request == expected)
+        // 완료와 만족도는 서버가 돌려준 세션에 보낸다.
+        let complete = try #require(service.endpoints[1] as? FocusAPI.Complete)
+        #expect(complete.path == "/api/v1/focus/server-1/complete")
+        #expect(complete.request.actualDurationSeconds == 1500)
+        let rate = try #require(service.endpoints[2] as? FocusAPI.Rate)
+        #expect(rate.path == "/api/v1/focus/server-1/feedback")
+        #expect(store.load().isEmpty)
+    }
+
+    @Test func 서버가_만든_세션을_시작할_때는_기기_세션의_값을_싣지_않는다() throws {
+        let request = StartSessionRequestDTO(FocusSessionStart(goal: "", targetDurationSeconds: 300), ambientSound: nil)
+
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(request)) as? [String: Any]
+
+        #expect(body?.keys.contains("clientSessionId") == false)
+        #expect(body?.keys.contains("startedAt") == false)
+    }
+
+    @Test func 기기에서_만든_세션을_올리지_못하면_기기에_남겼다가_다음_동기화에서_올린다() async throws {
+        let (offlineRepository, _) = makeRepository(Self.offline)
+
+        let outcome = try await offlineRepository.completeSession(Self.localSession, completion, nil).get()
+
+        #expect(outcome == .savedOnDevice)
+        #expect(store.load() == [record(Self.localSession.id, localStart: Self.localStart)])
+
+        let (repository, service) = makeRepository(Self.createdJSON, .json(Self.okJSON))
+        try await repository.syncPendingCompletions().get()
+
+        let start = try #require(service.endpoints.first as? FocusAPI.Start)
+        #expect(start.request.clientSessionId == Self.localUUID.uuidString)
+        #expect(start.request.startedAt == "2026-02-03T01:00:00Z")
+        let complete = try #require(service.endpoints.last as? FocusAPI.Complete)
+        #expect(complete.path == "/api/v1/focus/server-1/complete")
+        #expect(store.load().isEmpty)
+    }
+
+    @Test func 세션은_만들었지만_완료를_보내지_못하면_남겨_두고_같은_값으로_다시_올린다() async throws {
+        let (repository, service) = makeRepository(Self.createdJSON, Self.offline, Self.createdJSON, .json(Self.okJSON))
+
+        let outcome = try await repository.completeSession(Self.localSession, completion, nil).get()
+
+        #expect(outcome == .savedOnDevice)
+        #expect(store.load().count == 1)
+
+        try await repository.syncPendingCompletions().get()
+
+        let starts = service.endpoints.compactMap { $0 as? FocusAPI.Start }
+        #expect(starts.count == 2)
+        #expect(starts[0].request == starts[1].request)
+        #expect(store.load().isEmpty)
+    }
+
+    @Test func 진행_중인_다른_세션에_막혀_만들지_못한_세션은_버리지_않는다() async throws {
+        let (repository, _) = makeRepository(.failure(.httpError(statusCode: 409, message: nil)))
+
+        let outcome = try await repository.completeSession(Self.localSession, completion, nil).get()
+
+        #expect(outcome == .savedOnDevice)
+        #expect(store.load().count == 1)
+    }
+
+    @Test func 서버가_만들기를_거절한_세션은_버린다() async {
+        let (repository, service) = makeRepository(.failure(.httpError(statusCode: 400, message: nil)))
+
+        await #expect(throws: DomainError.invalid) {
+            try await repository.completeSession(Self.localSession, completion, nil).get()
+        }
+        #expect(service.endpoints.count == 1)
+        #expect(store.load().isEmpty)
+    }
+
+    @Test func 서버에_만들_값이_없는_기기_세션의_완료는_보내지_않고_버린다() async throws {
+        store.add(record(Self.localSession.id), now: Self.savedAt)
+        let (repository, service) = makeRepository()
+
+        try await repository.syncPendingCompletions().get()
+
+        #expect(service.endpoints.isEmpty)
+        #expect(store.load().isEmpty)
+    }
+
     // MARK: - 저장소
 
     @Test func 같은_세션을_다시_남기면_새_값으로_바꾼다() {
@@ -206,7 +338,7 @@ struct FocusCompletionSyncTests {
         #expect(store.load().isEmpty)
     }
 
-    @Test func 배경음_필드가_생기기_전에_남긴_완료도_읽는다() {
+    @Test func 배경음과_기기_세션_필드가_생기기_전에_남긴_완료도_읽는다() {
         let json = #"""
             [{
               "sessionID": "session-1",

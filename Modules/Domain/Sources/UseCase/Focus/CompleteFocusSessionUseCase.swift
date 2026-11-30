@@ -7,7 +7,7 @@ import DependenciesMacros
 public struct CompleteFocusSessionUseCase: Sendable {
     public var execute:
         @Sendable (
-            _ sessionID: FocusSession.ID,
+            _ session: FocusSession,
             _ completion: FocusSessionCompletion
         ) async -> Result<FocusCompletionOutcome, DomainError> = { _, _ in .failure(.unknown) }
 }
@@ -21,10 +21,10 @@ extension DependencyValues {
 
 extension CompleteFocusSessionUseCase: DependencyKey {
     public static let liveValue = Self(
-        execute: { sessionID, completion in
+        execute: { session, completion in
             @Dependency(\.focusSessionRepository) var repository
             @Dependency(\.focusSoundRepository) var soundRepository
-            return await repository.completeSession(sessionID, completion, soundRepository.lastUsedBackgroundID())
+            return await repository.completeSession(session, completion, soundRepository.lastUsedBackgroundID())
         }
     )
     public static let testValue = Self()

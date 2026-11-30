@@ -103,30 +103,88 @@ struct StartFocusSessionUseCaseTests {
         #expect(result == .failure(.conflict))
     }
 
-    @Test func 남은_세션을_정리하지_못하면_그_에러를_돌려준다() async {
-        let result = await start {
-            $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
-            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
-            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(.offline) }
-        }
+    // MARK: - 남은 세션 이어받기
 
-        #expect(result == .failure(.offline))
-    }
-
-    @Test func 다시_시작해도_막히면_한_번만_정리하고_conflict를_돌려준다() async {
-        let abandonCount = LockIsolated(0)
+    @Test(arguments: [DomainError.invalid, .notFound, .conflict, .unknown])
+    func 서버가_정리를_거절하면_남은_세션을_이어받고_다시_시작을_알린다(error: DomainError) async {
+        let startCount = LockIsolated(0)
+        let resumed = LockIsolated<[FocusSession.ID]>([])
 
         let result = await start {
-            $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
+            $0.focusSessionRepository.startSession = { _, _ in
+                startCount.withValue { $0 += 1 }
+                return .failure(.conflict)
+            }
             $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
-            $0.focusSessionRepository.abandonSession = { _, _, _ in
-                abandonCount.withValue { $0 += 1 }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(error) }
+            $0.focusSessionRepository.resumeSession = { id in
+                resumed.withValue { $0.append(id) }
                 return .success(())
             }
         }
 
-        #expect(result == .failure(.conflict))
+        #expect(result == .success(staleSession))
+        #expect(resumed.value == ["stale"])
+        // 정리하지 못했으니 다시 시작해 보지 않는다.
+        #expect(startCount.value == 1)
+    }
+
+    @Test func 정리하고도_막히면_그사이_시작된_세션을_이어받는다() async {
+        let abandonCount = LockIsolated(0)
+        let fetchCount = LockIsolated(0)
+        let running = FocusSession(id: "running", startedAt: Date(timeIntervalSince1970: 0))
+
+        let result = await start {
+            $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in
+                fetchCount.withValue { $0 += 1 }
+                return .success(fetchCount.value == 1 ? staleSession : running)
+            }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in
+                abandonCount.withValue { $0 += 1 }
+                return .success(())
+            }
+            $0.focusSessionRepository.resumeSession = { _ in .success(()) }
+        }
+
+        #expect(result == .success(running))
         #expect(abandonCount.value == 1)
+    }
+
+    @Test func 정리하고도_막혔는데_진행_중인_세션을_찾지_못하면_conflict를_돌려준다() async {
+        let fetchCount = LockIsolated(0)
+
+        let result = await start {
+            $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in
+                fetchCount.withValue { $0 += 1 }
+                return fetchCount.value == 1 ? .success(staleSession) : .failure(.notFound)
+            }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .success(()) }
+        }
+
+        #expect(result == .failure(.conflict))
+    }
+
+    @Test func 이어받은_세션에_다시_시작을_알리지_못해도_시작한다() async {
+        let result = await start {
+            $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(.invalid) }
+            $0.focusSessionRepository.resumeSession = { _ in .failure(.offline) }
+        }
+
+        #expect(result == .success(staleSession))
+    }
+
+    @Test func 정리가_취소되면_이어받지_않는다() async {
+        let result = await start {
+            $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(.cancelled) }
+        }
+
+        #expect(result == .failure(.cancelled))
     }
 
     @Test(arguments: [DomainError.invalid, .unauthorized, .unknown, .cancelled])
@@ -165,8 +223,24 @@ struct StartFocusSessionUseCaseTests {
         #expect(result == .success(localSession))
     }
 
+    @Test(arguments: [DomainError.offline, .serverUnavailable, .signedOut])
+    func 남은_세션을_정리하다_닿지_못해도_기기에서_세션을_만든다(error: DomainError) async {
+        let result = await start {
+            $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(error) }
+        }
+
+        #expect(result == .success(localSession))
+    }
+
+    @Test func 기기에서_만든_세션은_서버에_올릴_때_쓸_값을_가진다() {
+        #expect(localSession.clientSessionID == "00000000-0000-0000-0000-000000000000")
+    }
+
     @Test func 서버가_만든_세션은_기기_세션이_아니다() {
         #expect(!session.isLocal)
         #expect(!FocusSession.isLocal(id: "session-1"))
+        #expect(session.clientSessionID == nil)
     }
 }

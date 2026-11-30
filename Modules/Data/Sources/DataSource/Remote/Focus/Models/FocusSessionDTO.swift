@@ -12,11 +12,16 @@ struct FocusSessionDTO: Decodable, Sendable, Equatable {
 
 struct StartSessionRequestDTO: Encodable, Sendable, Equatable {
     let name: String?
-    let targetDurationSeconds: Int
+    let targetDurationSeconds: Int?
     /// 시간을 고른 방법. 홈은 추천 칩으로만 고르므로 `CHIP`이다.
     let inputMethod: String
     /// 이 세션에서 쓴 배경음의 id. 모르면 보내지 않는다.
     var ambientSound: String?
+    /// 기기에서 만든 세션을 올릴 때만 보낸다. 서버는 같은 값을 다시 받으면 새로 만들지 않고 있던 세션을 돌려준다.
+    var clientSessionId: String?
+    /// 기기에서 세션을 시작한 시각(ISO 8601, 시간대 포함). 기기에서 만든 세션을 올릴 때만 보낸다.
+    /// 보내지 않으면 서버가 요청을 받은 시각을 시작으로 남긴다.
+    var startedAt: String?
 }
 
 struct AbandonSessionRequestDTO: Encodable, Sendable, Equatable {
@@ -71,12 +76,26 @@ extension FocusSessionDTO {
 }
 
 extension StartSessionRequestDTO {
+    private static let chipInputMethod = "CHIP"
+
     init(_ request: FocusSessionStart, ambientSound: String?) {
         self.init(
             name: request.goal,
             targetDurationSeconds: request.targetDurationSeconds,
-            inputMethod: "CHIP",
+            inputMethod: Self.chipInputMethod,
             ambientSound: ambientSound
+        )
+    }
+
+    /// 기기에서 만들어 끝낸 세션을 서버에 만드는 요청.
+    init(_ start: PendingCompletionStore.Record.LocalStart, ambientSound: String?) {
+        self.init(
+            name: start.name,
+            targetDurationSeconds: start.targetDurationSeconds,
+            inputMethod: Self.chipInputMethod,
+            ambientSound: ambientSound,
+            clientSessionId: start.clientSessionID,
+            startedAt: start.startedAt.formatted(.iso8601)
         )
     }
 }

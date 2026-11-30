@@ -1,6 +1,6 @@
 import Foundation
 
-/// 집중 세션. 서버에 닿지 못하고 시작한 세션은 기기에만 있다(`isLocal`).
+/// 집중 세션. 서버에 닿지 못하고 시작한 세션은 끝낼 때까지 기기에만 있다(`isLocal`).
 public struct FocusSession: Sendable, Equatable, Identifiable {
     public var id: String
     /// 사용자가 적은 목표. 적지 않았으면 없다.
@@ -29,12 +29,18 @@ public struct FocusSession: Sendable, Equatable, Identifiable {
 extension FocusSession {
     private static let localIDPrefix = "local-"
 
-    /// 서버에 닿지 못해 기기에서만 만든 세션인가. 서버에 없으므로 서버에 알리지 않고 기록에도 남지 않는다.
+    /// 서버에 닿지 못해 기기에서 만든 세션인가. 도는 동안에는 서버에 없어 알리지 않고, 끝내면 서버에 만들어 기록에 남긴다.
     public var isLocal: Bool { Self.isLocal(id: id) }
 
     public static func isLocal(id: ID) -> Bool { id.hasPrefix(localIDPrefix) }
 
-    /// 서버 없이 타이머를 돌리기 위한 세션. `uuid`는 세션마다 달라야 한다.
+    /// 기기에서 만든 세션을 서버에 만들 때 함께 보내는 값. 여러 번 보내도 서버가 같은 세션으로 알아본다.
+    /// 서버에서 받은 세션에는 없다.
+    public var clientSessionID: String? {
+        isLocal ? String(id.dropFirst(Self.localIDPrefix.count)) : nil
+    }
+
+    /// 서버 없이 타이머를 돌리기 위한 세션. `uuid`는 세션마다 달라야 한다(`clientSessionID`가 된다).
     public static func local(_ request: FocusSessionStart, uuid: UUID, startedAt: Date) -> FocusSession {
         FocusSession(
             id: localIDPrefix + uuid.uuidString,
