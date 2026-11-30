@@ -137,7 +137,7 @@ public struct FocusSessionDetailFeature {
             case soundPlaybackFailed
             case milestoneResponse(Result<FocusMilestone, DomainError>)
             case completeResponse(Result<FocusCompletionOutcome, DomainError>, thenRest: Bool)
-            case abandonResponse(Result<Void, DomainError>)
+            case abandonResponse(FocusAbandonReason, Result<Void, DomainError>)
         }
 
         @CasePathable
@@ -146,8 +146,8 @@ public struct FocusSessionDetailFeature {
             case completed(FocusCompletionOutcome)
             /// 세션을 기록에 남기고 끝냈고, 이어서 쉬기로 했다.
             case restRequested(FocusSession, FocusCompletionOutcome)
-            /// 세션을 그만뒀다.
-            case abandoned
+            /// 세션을 그만뒀다. 고른 이유를 함께 알린다.
+            case abandoned(FocusAbandonReason)
             /// 피드백을 보내려 한다. 닫히면 `feedbackEnded`로 알려 준다.
             case feedbackRequested
         }
@@ -373,13 +373,13 @@ public struct FocusSessionDetailFeature {
                 await send(.delegate(end))
             }
 
-        case .abandonResponse(.success):
+        case let .abandonResponse(reason, .success):
             return .run { send in
                 await audioPlayer.stopAll()
-                await send(.delegate(.abandoned))
+                await send(.delegate(.abandoned(reason)))
             }
 
-        case let .completeResponse(.failure(error), _), let .abandonResponse(.failure(error)):
+        case let .completeResponse(.failure(error), _), let .abandonResponse(_, .failure(error)):
             // 화면에 남긴다. 타이머는 멈춰 있고, 완료 버튼으로 다시 시도할 수 있다.
             state.isEnding = false
             state.toast = error.failureMessage
@@ -574,7 +574,7 @@ public struct FocusSessionDetailFeature {
         var session = state.session
         session.actualDurationSeconds = state.elapsedSeconds
         return .run { [session] send in
-            await send(.effect(.abandonResponse(abandonFocusSessionUseCase.execute(session, reason))))
+            await send(.effect(.abandonResponse(reason, abandonFocusSessionUseCase.execute(session, reason))))
         }
     }
 

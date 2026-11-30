@@ -111,8 +111,11 @@ public struct FocusHomeFeature {
                     if outcome == .savedOnDevice {
                         state.toast = Message.savedOnDevice
                     }
-                case .abandoned, .restRequested:
+                case let .abandoned(reason):
                     // 같은 목표로 다시 시작할 수 있게 적은 것을 남겨 둔다.
+                    state.toast = reason.title
+                case .restRequested:
+                    // 여기서도 적은 것을 남겨 둔다. 쉬고 나서 같은 목표로 이어 갈 수 있다.
                     break
                 case .feedbackRequested:
                     // 세션이 끝난 것이 아니다. 부모는 이 액션을 넘기지 않는다.

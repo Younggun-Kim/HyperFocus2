@@ -88,16 +88,18 @@ struct RootFeatureTests {
         #expect(store.state.timer != FocusHomeFeature.State())
     }
 
-    @Test func 세션을_그만두면_집중_화면을_닫고_타이머_탭에_남는다() async {
+    @Test func 세션을_그만두면_집중_화면을_닫고_타이머_탭에_남아_홈이_알린다() async {
         let store = TestStore(initialState: focusingState) {
             RootFeature()
         }
+        store.exhaustivity = .off
 
-        await store.send(.focus(.presented(.session(.delegate(.abandoned))))) {
-            $0.focus = nil
-        }
+        await store.send(.focus(.presented(.session(.delegate(.abandoned(.interrupted))))))
         await store.receive(\.timer.sessionEnded)
+
+        #expect(store.state.focus == nil)
         #expect(store.state.selectedTab == .timer)
+        #expect(store.state.timer != FocusHomeFeature.State())
     }
 
     // MARK: - 휴식 화면

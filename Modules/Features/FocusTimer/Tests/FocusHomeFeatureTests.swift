@@ -221,14 +221,23 @@ struct FocusHomeFeatureTests {
         }
     }
 
-    @Test func 세션을_그만두면_다시_시작할_수_있고_목표는_남긴다() async {
+    @Test(arguments: [
+        (FocusAbandonReason.mindWandered, "My mind wandered 🦋"),
+        (.interrupted, "I got interrupted 🔔"),
+        (.discarded, "Just discard it 🗑️"),
+    ])
+    func 세션을_그만두면_고른_이유를_알리고_다시_시작할_수_있게_목표는_남긴다(
+        reason: FocusAbandonReason,
+        toast: String
+    ) async {
         var state = loadedState
         state.startedSession = Fixture.session
         state.goal = "Reading"
         let store = makeStore(initialState: state)
 
-        await store.send(.sessionEnded(.abandoned)) {
+        await store.send(.sessionEnded(.abandoned(reason))) {
             $0.startedSession = nil
+            $0.toast = toast
         }
     }
 

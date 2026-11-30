@@ -420,7 +420,7 @@ struct FocusSessionDetailFeatureTests {
             $0.sheet = nil
         }
         await store.receive(\.effect.abandonResponse)
-        await store.receive(\.delegate.abandoned)
+        await store.receive(\.delegate.abandoned, .interrupted)
 
         var expected = Fixture.session
         expected.actualDurationSeconds = 95
