@@ -1,3 +1,4 @@
+import Analytics
 import ComposableArchitecture
 import Domain
 import FocusTimer
@@ -613,6 +614,49 @@ struct RootFeatureTests {
         #expect(signedIn.value)
     }
 
+    // MARK: - 분석 도구의 계정
+
+    @Test func 프로필을_받으면_분석_도구에_계정과_계정_종류를_알린다() async {
+        let userIDs = LockIsolated<[String?]>([])
+        let userProperties = LockIsolated<[[String: AnalyticsValue]]>([])
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.ignoreAccountPrefetch()
+            $0.analyticsClient.setUserID = { id in userIDs.withValue { $0.append(id) } }
+            $0.analyticsClient.setUserProperties = { properties in userProperties.withValue { $0.append(properties) } }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.effect(.fetchProfileResponse(.success(.mock))))
+        await store.finish()
+
+        #expect(userIDs.value == [Profile.mock.userId])
+        #expect(userProperties.value == [["account_type": "apple"]])
+    }
+
+    @Test func 로그아웃하면_분석_도구의_계정을_비운_뒤에_새_계정을_알린다() async {
+        var state = RootFeature.State()
+        state.isSignInChecked = true
+        state.$profile.withLock { $0 = .mock }
+        state.logPath.append(.setting(SettingFeature.State(profile: state.$profile)))
+        let userIDs = LockIsolated<[String?]>([])
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        } withDependencies: {
+            $0.ensureSignedInUseCase.execute = { .success(()) }
+            $0.ignoreAccountPrefetch()
+            $0.fetchProfileUseCase.execute = { .success(.mock) }
+            $0.analyticsClient.setUserID = { id in userIDs.withValue { $0.append(id) } }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.logPath(.element(id: 0, action: .setting(.delegate(.logout)))))
+        await store.finish()
+
+        #expect(userIDs.value == [nil, Profile.mock.userId])
+    }
+
     // MARK: - 세션 만료
 
     @Test func 세션이_만료되면_로그아웃처럼_타이머_탭으로_돌아가고_익명_계정을_다시_받는다() async {
@@ -895,4 +939,55 @@ private extension FocusSession {
         targetDurationSeconds: 1500,
         startedAt: Date(timeIntervalSince1970: 1_770_339_600)
     )
+}
+
+struct AppEnvironmentTests {
+    private func environment(
+        name: String = "prod",
+        isSimulator: Bool = false,
+        isTestFlight: Bool = false,
+        isTestRun: Bool = false,
+        amplitudeAPIKey: String = "key"
+    ) -> AppEnvironment {
+        AppEnvironment(
+            name: name,
+            isSimulator: isSimulator,
+            isTestFlight: isTestFlight,
+            isTestRun: isTestRun,
+            appVersion: "1.0 (1)",
+            amplitudeAPIKey: amplitudeAPIKey
+        )
+    }
+
+    @Test func 스토어에서_받은_운영_빌드만_실사용으로_본다() {
+        #expect(!environment().isInternal)
+        #expect(environment(name: "dev").isInternal)
+        #expect(environment(name: "unknown").isInternal)
+        #expect(environment(isSimulator: true).isInternal)
+        #expect(environment(isTestFlight: true).isInternal)
+    }
+
+    @Test func 사용자_속성으로_환경과_버전을_남긴다() {
+        #expect(environment(name: "dev").userProperties == [
+            "environment": "dev",
+            "is_internal": true,
+            "app_version": "1.0 (1)",
+        ])
+    }
+
+    @Test func 키가_있으면_이벤트를_보낸다() {
+        #expect(environment().analyticsAPIKey == "key")
+    }
+
+    @Test func 키가_비었으면_이벤트를_보내지_않는다() {
+        #expect(environment(amplitudeAPIKey: "").analyticsAPIKey == nil)
+    }
+
+    @Test func 테스트_실행_중에는_키가_있어도_이벤트를_보내지_않는다() {
+        #expect(environment(isTestRun: true).analyticsAPIKey == nil)
+    }
+
+    @Test func 테스트의_호스트로_뜬_앱은_테스트_실행으로_본다() {
+        #expect(AppEnvironment().isTestRun)
+    }
 }

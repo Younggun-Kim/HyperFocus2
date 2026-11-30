@@ -5,6 +5,8 @@
 ## 조립
 
 - `HyperFocusApp.init`에서 Store를 만들기 **전에** `DataModule.bootstrap()`을 호출한다. 위치를 옮기지 않는다.
+- 같은 자리에서 `prepareDependencies`로 `analyticsClient`에 Amplitude 구현을 넣고 환경 사용자 속성(`environment`, `is_internal`, `app_version`)을 보낸다. 무엇을 보낼지는 `AppEnvironment`가 정한다. 키가 비었거나 테스트 실행 중(유닛 테스트의 호스트, `-uiTesting` 인자로 띄운 앱)이면 넣지 않아 아무 데도 보내지 않는다. SDK 설정(세션 간격 90분, 자동 수집 범위)은 `AnalyticsClient+Amplitude.swift`에 있다.
+- 분석 도구의 계정은 `RootFeature`가 맞춘다. 프로필을 받으면 `setUserID`와 `account_type`을, 로그아웃과 세션 만료 때는 `setUserID(nil)`을 보낸다. 비우는 일이 끝난 뒤에 새 계정을 받는다(`.concatenate`).
 - Feature는 `RootFeature`에서 조립하고, 화면 이동은 자식의 delegate 액션으로 처리한다.
 - 메인 위를 덮는 집중 흐름(집중 화면 → 휴식 화면)은 `RootFeature.Focus` 하나로 띄운다. 덮개를 둘로 나누면 하나를 닫으며 다른 하나를 띄울 때 순서가 꼬인다. 집중 화면이 요청한 피드백 화면은 그 덮개 위에 시트로 띄운다.
 - 설문은 `RootFeature`가 언제 찾을지만 정한다. 홈이 물을 것이 없다고 알리면(`readyForPrompt`) `SurveyFeature`에 `check`를 보내고, 집중 화면을 띄울 때는 `cancelCheck`를 보낸다. 찾고, 띄우고, 답을 보내는 일은 Survey 모듈이 한다. 시트는 `RootView`의 메인에 `surveyPrompt(store:)`로 붙인다.
@@ -16,12 +18,12 @@
 
 ## 설정과 비밀값
 
-- 환경별 값은 `Configs/{Debug,Release}.xcconfig` → 빌드 설정 → Info.plist 순서로 흘려보낸다(예: `APP_DISPLAY_NAME`, `APP_GROUP_ID`, `API_BASE_URL`). 코드에 `#if DEBUG`로 하드코딩하지 않는다.
+- 환경별 값은 `Configs/{Debug,Release}.xcconfig` → 빌드 설정 → Info.plist 순서로 흘려보낸다(예: `APP_DISPLAY_NAME`, `APP_GROUP_ID`, `API_BASE_URL`, `APP_ENVIRONMENT`). 코드에 `#if DEBUG`로 하드코딩하지 않는다.
 - xcconfig에 키를 추가하면 파일 끝 줄바꿈을 확인한다. 없으면 값이 에러 없이 빈 문자열이 된다.
-- 비밀값은 커밋하지 않는다. (미적용) `Configs/Secrets.xcconfig`를 gitignore하고 각 xcconfig에서 `#include? "Secrets.xcconfig"`로 선택적으로 포함한다. CI는 GitHub Secrets로 이 파일을 만든다.
+- 비밀값은 커밋하지 않는다. gitignore된 `Configs/Secrets.xcconfig`에 두고 각 xcconfig가 `#include? "Secrets.xcconfig"`로 선택적으로 포함한다. 키 목록은 `Configs/Secrets.xcconfig.example`에 있다. Amplitude 키는 `AMPLITUDE_API_KEY_DEBUG` / `AMPLITUDE_API_KEY_RELEASE`로 나누고, 두 값은 서로 다른 Amplitude 프로젝트여야 한다. 키가 빈 채로 아카이브하면 `Check Secrets` 빌드 단계가 실패한다(`Project.swift`). (미적용) CI는 GitHub Secrets로 이 파일을 만든다.
 - 버전(`MARKETING_VERSION`)과 빌드 번호(`CURRENT_PROJECT_VERSION`)는 매니페스트나 xcconfig에서 관리한다. Xcode UI에서 바꾸지 않는다(생성물이라 사라진다).
 
 ## 테스트
 
 - `Tests`(Swift Testing): App 수준 조립 검증. `HyperFocusTests`는 모든 Feature에 의존해서 선택적 테스트에서도 매번 다시 실행된다.
-- `UITests`(XCTest): 핵심 사용자 흐름만(앱 실행, 타이머 시작·종료).
+- `UITests`(XCTest): 핵심 사용자 흐름만(앱 실행, 타이머 시작·종료). 앱을 띄울 때 `-uiTesting` 인자를 넘긴다.

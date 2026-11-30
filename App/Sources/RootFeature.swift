@@ -1,3 +1,4 @@
+import Analytics
 import ComposableArchitecture
 import Splash
 import FocusTimer
@@ -126,6 +127,7 @@ struct RootFeature {
     @Dependency(\.syncFocusCompletionsUseCase) var syncFocusCompletionsUseCase
     @Dependency(\.fetchCurrentFocusSessionUseCase) var fetchCurrentFocusSessionUseCase
     @Dependency(\.openURL) var openURL
+    @Dependency(\.analyticsClient) var analyticsClient
 
     /// 서버가 스토어 주소를 주지 않았을 때 여는 App Store 페이지. 환경과 상관없이 같다.
     static let appStoreURL = URL(string: "https://apps.apple.com/app/id6756012439")!
@@ -187,7 +189,7 @@ struct RootFeature {
             case .logPath(.element(id: _, action: .setting(.delegate(.logout)))):
                 state.resetForLogout()
                 // 토큰이 지워졌으니 익명 계정을 다시 받는다.
-                return ensureSignedIn()
+                return .concatenate(forgetAnalyticsUser(), ensureSignedIn())
 
             case let .timer(.delegate(.sessionStarted(session))):
                 state.focus = .session(FocusSessionDetailFeature.State(session: session))
@@ -324,7 +326,7 @@ struct RootFeature {
         case .sessionExpired:
             // 로그아웃과 같은 흐름이다. 보던 계정 화면을 닫고 익명 계정으로 다시 시작한다.
             state.resetForLogout()
-            return ensureSignedIn()
+            return .concatenate(forgetAnalyticsUser(), ensureSignedIn())
 
         case let .focusSessionRestored(session):
             // 응답을 기다리는 사이 새 세션을 시작했으면 그 화면을 그대로 둔다.
@@ -358,12 +360,30 @@ struct RootFeature {
     /// 계정이 정해지면 그 계정의 데이터를 맞춰 둔다.
     private func accountReady(_ profile: Profile, restoresFocus: Bool = false) -> Effect<Action> {
         .merge(
+            identifyAnalyticsUser(profile),
             // 기록 탭을 처음 열 때 빈 화면이 보이지 않게 미리 받아 둔다.
             .send(.log(.prefetch)),
             syncSetting(profile),
             // 진행 중인 세션을 찾을 때는 남은 완료도 함께 보내므로 따로 보내지 않는다.
             restoresFocus ? restoreFocusSession() : syncFocusCompletions()
         )
+    }
+
+    /// 이후의 이벤트가 이 계정의 것으로 남게 한다.
+    private func identifyAnalyticsUser(_ profile: Profile) -> Effect<Action> {
+        .run { _ in
+            analyticsClient.setUserID(profile.userId)
+            analyticsClient.setUserProperties([
+                AnalyticsUserProperty.accountType: profile.isAppleUser ? "apple" : "guest",
+            ])
+        }
+    }
+
+    /// 로그아웃한 뒤의 이벤트가 이전 계정에 붙지 않게 한다. 새 계정을 받기 전에 끝나야 한다.
+    private func forgetAnalyticsUser() -> Effect<Action> {
+        .run { _ in
+            analyticsClient.setUserID(nil)
+        }
     }
 
     /// 진행 중인 세션이 없거나 찾지 못하면 아무 일도 하지 않는다. 홈에서 그대로 새로 시작할 수 있다.

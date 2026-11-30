@@ -15,5 +15,6 @@ let package = Package(
         .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.17.2"),
         .package(url: "https://github.com/pointfreeco/swift-composable-architecture", from: "1.26.2"),
         .package(url: "https://github.com/Alamofire/Alamofire.git", from: "5.12.2"),
+        .package(url: "https://github.com/amplitude/Amplitude-Swift", from: "1.20.1"),
     ]
 )

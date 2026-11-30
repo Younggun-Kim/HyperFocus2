@@ -21,6 +21,8 @@ let project = Project(
                     "CFBundleDisplayName": "$(APP_DISPLAY_NAME)",
                     "API_BASE_URL": "$(API_BASE_URL)",
                     "APP_GROUP_ID": "$(APP_GROUP_ID)",
+                    "APP_ENVIRONMENT": "$(APP_ENVIRONMENT)",
+                    "AMPLITUDE_API_KEY": "$(AMPLITUDE_API_KEY)",
                     "NSSupportsLiveActivities": true,
                     // 위젯과 Live Activity가 앱을 여는 주소 (`FocusDeepLink`)
                     "CFBundleURLTypes": [
@@ -48,6 +50,20 @@ let project = Project(
                 "com.apple.security.application-groups": ["$(APP_GROUP_ID)"],
                 "com.apple.developer.applesignin": ["Default"],
             ]),
+            scripts: [
+                // 키 없이 만든 아카이브는 지표를 하나도 보내지 않는데, 겉으로는 알 수 없다.
+                .pre(
+                    script: """
+                    if [ -z "$AMPLITUDE_API_KEY" ]; then
+                      echo "error: AMPLITUDE_API_KEY가 비었다. App/Configs/Secrets.xcconfig를 확인한다."
+                      exit 1
+                    fi
+                    """,
+                    name: "Check Secrets",
+                    basedOnDependencyAnalysis: false,
+                    runForInstallBuildsOnly: true
+                ),
+            ],
             dependencies: [
                 .target(name: "Splash"),
                 .target(name: "FocusTimer"),
@@ -57,8 +73,10 @@ let project = Project(
                 .target(name: "Domain"),
                 .target(name: "Data"),
                 .target(name: "WidgetShared"),
+                .target(name: "Analytics"),
                 .target(name: "HyperFocusWidget"),
                 .external(name: "ComposableArchitecture"),
+                .external(name: "AmplitudeSwift"),
             ],
             settings: .settings(
                 configurations: [
@@ -119,6 +137,7 @@ let project = Project(
                 .target(name: "Survey"),
                 .target(name: "Domain"),
                 .target(name: "WidgetShared"),
+                .target(name: "Analytics"),
                 .external(name: "ComposableArchitecture"),
             ]
         ),
@@ -246,6 +265,19 @@ let project = Project(
         .moduleTests(
             name: "WidgetShared",
             path: "./Modules/Core/WidgetShared"
+        ),
+        // 분석 이벤트를 보내는 Client. 실제로 보내는 구현(Amplitude)은 App에 있다.
+        .module(
+            name: "Analytics",
+            path: "./Modules/Core/Analytics",
+            dependencies: [
+                .external(name: "Dependencies"),
+                .external(name: "DependenciesMacros"),
+            ]
+        ),
+        .moduleTests(
+            name: "Analytics",
+            path: "./Modules/Core/Analytics"
         ),
         .module(
             name: "CoreNetwork",

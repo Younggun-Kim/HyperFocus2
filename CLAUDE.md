@@ -14,6 +14,7 @@ HyperFocus는 집중 타이머 iOS 앱이다. 이 저장소는 앱을 Tuist 기�
 | UI·상태 | SwiftUI, TCA (ComposableArchitecture) | 화면 단위는 TMA 방식 Feature 모듈 |
 | 의존성 주입 | swift-dependencies (`@DependencyClient`) | 계층 경계를 struct 클라이언트로 만든다 |
 | 네트워크 | Alamofire | CoreNetwork 안에서만 쓴다 |
+| 분석 | Amplitude (Amplitude-Swift) | App 안에서만 쓴다. Feature는 `AnalyticsClient`로 보낸다 |
 | 로컬 저장 | SwiftData + App Group 컨테이너, 작은 값은 UserDefaults | SwiftData는 아직 코드 없음. 기기 설정은 UserDefaults |
 | 테스트 | Swift Testing(유닛), XCTest(UI) | |
 | 프로젝트 | Tuist 4.216.2 (`mise.toml`), Xcode 27.2 | `.xcodeproj`는 생성물 |
@@ -30,22 +31,25 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
  │         ├──→ BaseFeature ──→ Domain
  │         ├──→ Util
  │         ├──→ DesignSystem
+ │         ├──→ Analytics
  │         └──→ WidgetShared ←── Widget (앱 확장. App이 번들에 넣는다)
  ├──→ Domain (RootFeature가 UseCase를 쓴다)
  ├──→ Data   (App만 Data를 링크하고 DataModule.bootstrap() 호출)
- └──→ WidgetShared (위젯이 앱을 여는 주소를 읽는다)
+ ├──→ WidgetShared (위젯이 앱을 여는 주소를 읽는다)
+ └──→ Analytics ──→ (App이 Amplitude 구현을 넣는다)
 ```
 
 | 모듈 | 역할 | 의존할 수 있는 대상 | 쓸 수 있는 곳 | 세부 규칙 |
 | --- | --- | --- | --- | --- |
-| App | 진입점, Feature 조립, 환경 설정 | Feature, Domain, Data, TCA | - | `App/CLAUDE.md` |
-| Feature | 화면 단위 (Sources, Example, Tests) | BaseFeature, Domain, Util, DesignSystem, TCA | App | `Modules/Features/CLAUDE.md` |
+| App | 진입점, Feature 조립, 환경 설정 | Feature, Domain, Data, Analytics, Amplitude, TCA | - | `App/CLAUDE.md` |
+| Feature | 화면 단위 (Sources, Example, Tests) | BaseFeature, Domain, Util, DesignSystem, Analytics, TCA | App | `Modules/Features/CLAUDE.md` |
 | BaseFeature | Feature들이 함께 쓰는 화면 계층 코드 (공통 실패 문구, `AlertState` 헬퍼) | Domain, TCA | Feature | `Modules/Features/CLAUDE.md` |
 | Domain | Entity, Repository 포트, UseCase | swift-dependencies만 | Feature, BaseFeature, Data, App | `Modules/Domain/CLAUDE.md` |
 | Data | Repository 구현, DataSource | Domain, CoreNetwork, swift-dependencies | App | `Modules/Data/CLAUDE.md` |
 | CoreNetwork | 통신 공통 코드 (`APIService`, `APIEndpoint`, 토큰 갱신) | Alamofire | Data | `Modules/Core/CoreNetwork/CLAUDE.md` |
 | Util | 순수 유틸리티 | 없음 | 모든 모듈 | - |
 | DesignSystem | 공통 UI 리소스와 컴포넌트 (`Resources/`의 에셋, `DesignSystemAsset` 접근자) | 없음 | Feature, App | - |
+| Analytics | 분석 이벤트를 보내는 Client(`AnalyticsClient`), 이벤트 타입(`AnalyticsEvent`), 사용자 속성 키(`AnalyticsUserProperty`). 실제로 보내는 구현은 App에 있다 | swift-dependencies만 | Feature, App | - |
 | WidgetShared | 앱과 위젯 확장이 함께 쓰는 것 (위젯 상태 `FocusWidgetState`, App Group 저장소 `FocusWidgetStore`, Live Activity 속성, 딥링크 `FocusDeepLink`) | 없음 | Feature, App, Widget | - |
 | Widget | 홈 화면 위젯과 Live Activity (앱 확장 `HyperFocusWidget`, `Widget/`) | WidgetShared | App이 번들에 넣는다 | - |
 
@@ -56,6 +60,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 - **Repository를 추가하면 `DataModule.bootstrap()`에 반드시 등록한다.** 빠뜨려도 컴파일은 통과하고 런타임에 실패한다.
 - 서버와 맞추는 사용자 데이터는 **기기에 남긴 값을 기준**으로 둔다(로컬 우선). Repository가 기기에 먼저 쓰고 서버와 동기화하며, 보내지 못한 변경은 남겨 두었다가 다음 동기화에서 보낸다. Feature는 `ObserveXxxUseCase`로 값을 구독하고 출처를 알지 않는다. 언제 동기화할지는 App의 `RootFeature`가 정한다. 사례는 기기 설정(`SettingRepository`)과 집중 세션 완료(`FocusSessionRepository.completeSession`)다.
 - 위젯 확장은 앱의 계층(Feature, Domain, Data)을 링크하지 않는다. 앱이 App Group 저장소에 남긴 상태만 읽어 그리고, 누르면 딥링크(`hyperfocus://focus/...`)로 앱을 연다. 상태를 남기는 일은 기기 기능이라 Feature의 Client(`FocusWidgetClient`)가 하고, 딥링크와 홈 화면 Quick Action은 App의 `RootFeature`가 받는다.
+- 분석 이벤트는 Reducer가 `AnalyticsClient`로 보낸다. Domain과 Data에서는 보내지 않는다. 이벤트는 보내는 모듈이 `AnalyticsEvent`의 extension으로 정의하고, 이름과 속성 키는 원본 앱과 같게 둔다(대시보드가 이어진다). Amplitude SDK는 App만 링크하고 `HyperFocusApp.init`에서 `prepareDependencies`로 넣는다. 넣지 않은 앱(Example)과 테스트는 아무 데도 보내지 않는다. 계정 식별(`setUserID`)은 App의 `RootFeature`가 한다.
 - 에러는 계층을 넘을 때마다 받는 쪽의 언어로 바꾼다: `APIError`(CoreNetwork) → Domain 에러(Data에서 변환, 원본 로깅) → 화면 상태와 사용자 문구(Feature). 계층 사이에서는 던지지 않고 `Result`로 돌려준다(CoreNetwork는 `Result<_, APIError>`, Repository·UseCase 포트는 `Result<_, DomainError>`). 세션 만료는 앱 전역 이벤트로 App의 `RootFeature`가 처리한다.
 
 | 로직 | 위치 |
@@ -80,6 +85,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 - 경계는 `@DependencyClient` struct, 이름은 `XxxRepository` / `XxxUseCase`, 시그니처는 처음부터 `async`, 반환은 `Result<_, DomainError>`. 앱 전역 이벤트와 구독하는 값만 `AsyncStream`을 돌려준다(`Modules/Domain/CLAUDE.md`).
 - Repository 메서드는 `fetch`(읽기) / `observe`(구독) / 도메인 동사(상태 변경) 뒤에 대상 명사를 붙인다(`fetchCurrentSession`, `claimSession`). 자세한 표는 `Modules/Domain/CLAUDE.md`.
 - 환경별 값은 xcconfig → 빌드 설정 → Info.plist로 흘려보낸다(`App/CLAUDE.md`). API 주소는 `API_BASE_URL`.
+- 비밀값은 gitignore된 `App/Configs/Secrets.xcconfig`에 둔다. 처음 받으면 `Secrets.xcconfig.example`을 복사해 채운다. 없어도 빌드되고, 그 빌드는 분석 이벤트를 보내지 않는다. 아카이브는 키가 비면 실패한다.
 - 로깅은 `os.Logger`. subsystem은 번들 ID, category는 모듈 이름. 사용자 데이터와 토큰은 `privacy: .private`(기본값).
 - 유닛 테스트는 Swift Testing, UI 테스트는 XCTest. 계층별 필수 테스트는 디렉터리별 `CLAUDE.md`에 있다.
 - 크래시 리포팅 도구는 아직 정하지 않았다.
@@ -134,7 +140,7 @@ tuist test --device "iPhone 17 Pro" --no-selective-testing   # CI와 같은 전�
 - CoreNetwork의 `APIError+UserMessage.swift`에 있는 사용자 문구를 Feature로 옮기고, `APIError`의 `LocalizedError` 채택을 다시 검토한다.
 - Swift 6 언어 모드와 strict concurrency를 `Module.swift` 헬퍼에서 모든 타깃에 일괄 적용한다.
 - 포맷은 Xcode에 포함된 `swift format`, 설정은 저장소 루트의 `.swift-format` 하나로 둔다.
-- `App/Configs/Secrets.xcconfig`를 gitignore하고 각 xcconfig에서 `#include? "Secrets.xcconfig"`로 포함한다. CI는 GitHub Secrets로 이 파일을 만든다.
+- CI가 GitHub Secrets로 `App/Configs/Secrets.xcconfig`를 만든다(파일 분리는 적용됨. CI를 다시 켤 때 함께 한다).
 - Tuist 원격 캐시(`Tuist.swift`의 `fullHandle`)로 CI와 로컬이 같은 바이너리 캐시를 공유한다.
 
 **CI로 강제하기** (리뷰에 기대는 규칙을 검사로 옮긴다)
