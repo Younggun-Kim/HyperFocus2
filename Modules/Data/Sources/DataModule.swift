@@ -22,6 +22,7 @@ public enum DataModule {
             $0.focusRestRepository = FocusRestRepository.liveValue
             $0.reviewPromptRepository = ReviewPromptRepository.liveValue
             $0.surveyRepository = SurveyRepository.liveValue
+            $0.pushTokenRepository = PushTokenRepository.liveValue
         }
     }
 }

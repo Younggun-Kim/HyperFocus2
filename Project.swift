@@ -49,6 +49,8 @@ let project = Project(
             entitlements: .dictionary([
                 "com.apple.security.application-groups": ["$(APP_GROUP_ID)"],
                 "com.apple.developer.applesignin": ["Default"],
+                // 푸시 알림. 값은 xcconfig가 정한다(development / production).
+                "aps-environment": "$(APS_ENVIRONMENT)",
             ]),
             scripts: [
                 // 키 없이 만든 아카이브는 지표를 하나도 보내지 않는데, 겉으로는 알 수 없다.

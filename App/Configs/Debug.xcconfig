@@ -8,3 +8,5 @@ API_BASE_URL = https:/$()/api-hyperfocus.meetory.io
 // 분석 도구에서 내부 트래픽을 가르는 값 (dev / prod)
 APP_ENVIRONMENT = dev
 AMPLITUDE_API_KEY = $(AMPLITUDE_API_KEY_DEBUG)
+// 푸시 알림을 받는 APNs 환경. entitlements의 aps-environment로 간다
+APS_ENVIRONMENT = development

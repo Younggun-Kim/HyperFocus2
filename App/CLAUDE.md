@@ -16,10 +16,12 @@
 - 세션 도중 앱이 꺼졌을 때의 복원도 `RootFeature`가 한다. 앱을 켠 뒤 처음 프로필을 받았을 때 한 번 `FetchCurrentFocusSessionUseCase`로 찾고, 있으면 `RootFeature.Focus`로 띄운다. 응답을 기다리며 메인 진입을 막지 않는다.
 - 위젯·Live Activity의 딥링크는 `RootView`의 `onOpenURL`이 받아 `urlOpened`로, 홈 화면 Quick Action은 `SceneDelegate`가 받아 `quickActionTapped`로 보낸다(Quick Action은 `onOpenURL`로 오지 않는다). 어디서 열었는지를 `app_launched`로 남기려고 액션을 나눴고, 그 뒤는 같은 길이다. 바로 시작해 달라는 주소(`FocusDeepLink.start`)나 Quick Action이면 타이머 탭으로 옮기고 홈에 `quickStartRequested`를 보낸다. 스플래시 도중이면 메인으로 넘어간 뒤에 보내고, 집중 흐름이 떠 있으면 보내지 않는다. 이때는 하던 세션의 복원을 하지 않는다.
 - Quick Action 항목은 `Project.swift`의 `UIApplicationShortcutItems`에, URL scheme은 `CFBundleURLTypes`에 있다.
+- 푸시 알림은 `AppDelegate`가 받는다. 앱을 켤 때 APNs에 등록하고, 받은 토큰을 16진수 문자열로 바꿔 `pushTokenReceived`로 보낸다. 서버는 이 토큰으로 APNs에 직접 보내므로 Firebase는 쓰지 않는다. `RootFeature`는 토큰을 `RegisterPushTokenUseCase`로 등록하고, 계정이 정해질 때마다 `SyncPushTokenUseCase`로 그 계정의 것으로 다시 등록한다. 알림 권한은 여기서 묻지 않는다(집중 세션을 끝낸 뒤 `SystemPromptClient`가 묻는다).
+- 알림을 받거나 눌러 열면 `AppDelegate`가 알림의 종류(`PushNotification.type`)만 꺼내 `notificationReceived` / `notificationOpened`로 보내고, `RootFeature`가 분석 이벤트로 남긴다. 알림을 눌렀을 때 특정 화면으로 옮기지는 않는다. 테스트가 띄운 앱은 APNs에 등록하지 않는다.
 
 ## 설정과 비밀값
 
-- 환경별 값은 `Configs/{Debug,Release}.xcconfig` → 빌드 설정 → Info.plist 순서로 흘려보낸다(예: `APP_DISPLAY_NAME`, `APP_GROUP_ID`, `API_BASE_URL`, `APP_ENVIRONMENT`). 코드에 `#if DEBUG`로 하드코딩하지 않는다.
+- 환경별 값은 `Configs/{Debug,Release}.xcconfig` → 빌드 설정 → Info.plist 순서로 흘려보낸다(예: `APP_DISPLAY_NAME`, `APP_GROUP_ID`, `API_BASE_URL`, `APP_ENVIRONMENT`). entitlements로 가는 값도 같다(`APS_ENVIRONMENT` → `aps-environment`). 코드에 `#if DEBUG`로 하드코딩하지 않는다.
 - xcconfig에 키를 추가하면 파일 끝 줄바꿈을 확인한다. 없으면 값이 에러 없이 빈 문자열이 된다.
 - 비밀값은 커밋하지 않는다. gitignore된 `Configs/Secrets.xcconfig`에 두고 각 xcconfig가 `#include? "Secrets.xcconfig"`로 선택적으로 포함한다. 키 목록은 `Configs/Secrets.xcconfig.example`에 있다. Amplitude 키는 `AMPLITUDE_API_KEY_DEBUG` / `AMPLITUDE_API_KEY_RELEASE`로 나누고, 두 값은 서로 다른 Amplitude 프로젝트여야 한다. 키가 빈 채로 아카이브하면 `Check Secrets` 빌드 단계가 실패한다(`Project.swift`). (미적용) CI는 GitHub Secrets로 이 파일을 만든다.
 - 버전(`MARKETING_VERSION`)과 빌드 번호(`CURRENT_PROJECT_VERSION`)는 매니페스트나 xcconfig에서 관리한다. Xcode UI에서 바꾸지 않는다(생성물이라 사라진다).

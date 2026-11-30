@@ -13,9 +13,19 @@ extension AnalyticsEvent {
     }
 
     /// 바로 시작해 달라며 앱을 연 곳.
-    /// - Parameter source: `widget` 또는 `quick_action`
+    /// - Parameter source: `widget`, `quick_action`, `notification`
     static func appLaunched(source: String) -> Self {
         Self("app_launched", properties: ["launch_source": .string(source)])
+    }
+
+    /// 앱을 보고 있을 때 푸시 알림이 왔다.
+    static func notificationReceived(type: String) -> Self {
+        Self("notification_received", properties: ["notification_type": .string(type), "is_foreground": true])
+    }
+
+    /// 푸시 알림을 눌러 앱을 열었다.
+    static func notificationOpened(type: String) -> Self {
+        Self("notification_opened", properties: ["notification_type": .string(type), "is_foreground": false])
     }
 
     /// 앱을 켜다 실패했다. 실패해도 메인으로는 넘어간다.

@@ -125,6 +125,12 @@ struct RootFeature {
             case urlOpened(URL)
             /// 홈 화면 Quick Action으로 바로 시작해 달라고 했다.
             case quickActionTapped
+            /// 시스템이 푸시 토큰을 줬다. 앱을 켤 때마다 온다.
+            case pushTokenReceived(String)
+            /// 앱을 보고 있을 때 푸시 알림이 왔다. `type`은 서버가 정한 알림의 종류다.
+            case notificationReceived(type: String)
+            /// 푸시 알림을 눌러 앱을 열었다.
+            case notificationOpened(type: String)
         }
 
         /// UseCase 응답.
@@ -149,6 +155,8 @@ struct RootFeature {
     @Dependency(\.syncFocusCompletionsUseCase) var syncFocusCompletionsUseCase
     @Dependency(\.fetchCurrentFocusSessionUseCase) var fetchCurrentFocusSessionUseCase
     @Dependency(\.observeFocusCompletionReportsUseCase) var observeFocusCompletionReportsUseCase
+    @Dependency(\.registerPushTokenUseCase) var registerPushTokenUseCase
+    @Dependency(\.syncPushTokenUseCase) var syncPushTokenUseCase
     @Dependency(\.openURL) var openURL
     @Dependency(\.analyticsClient) var analyticsClient
 
@@ -307,6 +315,18 @@ struct RootFeature {
             // 위젯을 눌렀을 때와 같은 길로 시작한다.
             state.hasPendingQuickStart = true
             return track(.appLaunched(source: "quick_action"))
+
+        case let .pushTokenReceived(token):
+            // 결과는 기다리지 않는다. 로그인 전이라 등록하지 못해도 계정이 정해지면 다시 등록한다.
+            return .run { _ in
+                _ = await registerPushTokenUseCase.execute(token)
+            }
+
+        case let .notificationReceived(type):
+            return track(.notificationReceived(type: type))
+
+        case let .notificationOpened(type):
+            return .merge(track(.notificationOpened(type: type)), track(.appLaunched(source: "notification")))
         }
     }
 
@@ -406,6 +426,7 @@ struct RootFeature {
             // 기록 탭을 처음 열 때 빈 화면이 보이지 않게 미리 받아 둔다.
             .send(.log(.prefetch)),
             syncSetting(profile),
+            syncPushToken(),
             // 진행 중인 세션을 찾을 때는 남은 완료도 함께 보내므로 따로 보내지 않는다.
             restoresFocus ? restoreFocusSession() : syncFocusCompletions()
         )
@@ -455,6 +476,13 @@ struct RootFeature {
     private func syncFocusCompletions() -> Effect<Action> {
         .run { _ in
             _ = await syncFocusCompletionsUseCase.execute()
+        }
+    }
+
+    /// 결과는 기다리지 않는다. 이 계정으로 알림이 오게 기기의 토큰을 다시 등록한다.
+    private func syncPushToken() -> Effect<Action> {
+        .run { _ in
+            _ = await syncPushTokenUseCase.execute()
         }
     }
 
