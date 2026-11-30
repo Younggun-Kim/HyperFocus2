@@ -7,6 +7,7 @@ import Foundation
 /// - 서버에 닿지 못한 완료는 기기에 남겨 두었다가 다음 동기화에서 보낸다.
 /// - 서버가 거절한 완료(없는 세션, 잘못된 값, 이미 끝난 세션)는 다시 보내도 같으므로 버린다.
 /// - 같은 완료가 두 번 가도 서버는 한 번만 남긴다. 그래서 동기화와 겹쳐도 막지 않는다.
+/// - 보내는 동안 같은 세션을 새 값으로 다시 남겼으면(예: 만족도를 골라 다시 끝냄) 새 값은 지우지 않는다.
 actor FocusCompletionSynchronizer {
     private typealias Record = PendingCompletionStore.Record
 
@@ -35,10 +36,10 @@ actor FocusCompletionSynchronizer {
 
         switch await send(record) {
         case .success:
-            store.remove(sessionID: sessionID)
+            store.remove(record)
             return .success(.recorded)
         case let .failure(error) where error.isRejection:
-            store.remove(sessionID: sessionID)
+            store.remove(record)
             return .failure(error)
         case .failure:
             // 기기에 남아 있으므로 실패가 아니다. 원본은 `send`가 로깅했다.
@@ -51,9 +52,9 @@ actor FocusCompletionSynchronizer {
         for record in store.loadSendable(now: now()) {
             switch await send(record) {
             case .success:
-                store.remove(sessionID: record.sessionID)
+                store.remove(record)
             case let .failure(error) where error.isRejection:
-                store.remove(sessionID: record.sessionID)
+                store.remove(record)
             case let .failure(error):
                 // 하나가 막혀도 나머지는 보낸다.
                 result = .failure(error)
