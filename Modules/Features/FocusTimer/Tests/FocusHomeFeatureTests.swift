@@ -131,6 +131,13 @@ struct FocusHomeFeatureTests {
         #expect(store.state.toast == nil)
     }
 
+    @Test func 되찾을_세션을_받지_못해도_다른_것을_물어도_된다고_알린다() async {
+        let store = makeStore(initialState: loadedState)
+
+        await store.send(.effect(.claimableResponse(.failure(.offline))))
+        await store.receive(\.delegate.readyForPrompt)
+    }
+
     // MARK: - 목표와 시간
 
     @Test func 목표_추천을_고르면_목표와_그때_쓴_시간을_고른다() async {
