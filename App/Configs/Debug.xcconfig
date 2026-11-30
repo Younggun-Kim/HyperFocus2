@@ -1,4 +1,10 @@
+// 커밋하지 않는 값. 없어도 빌드된다.
+#include? "Secrets.xcconfig"
+
 APP_DISPLAY_NAME = HyperFocus개발
 APP_GROUP_ID = group.com.hyperfocus.timer.dev
 // `//`는 xcconfig 주석이라 `$()`로 끊는다
 API_BASE_URL = https:/$()/api-hyperfocus.meetory.io
+// 분석 도구에서 내부 트래픽을 가르는 값 (dev / prod)
+APP_ENVIRONMENT = dev
+AMPLITUDE_API_KEY = $(AMPLITUDE_API_KEY_DEBUG)

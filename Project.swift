@@ -21,6 +21,8 @@ let project = Project(
                     "CFBundleDisplayName": "$(APP_DISPLAY_NAME)",
                     "API_BASE_URL": "$(API_BASE_URL)",
                     "APP_GROUP_ID": "$(APP_GROUP_ID)",
+                    "APP_ENVIRONMENT": "$(APP_ENVIRONMENT)",
+                    "AMPLITUDE_API_KEY": "$(AMPLITUDE_API_KEY)",
                     "NSSupportsLiveActivities": true,
                     // 위젯과 Live Activity가 앱을 여는 주소 (`FocusDeepLink`)
                     "CFBundleURLTypes": [
@@ -57,8 +59,10 @@ let project = Project(
                 .target(name: "Domain"),
                 .target(name: "Data"),
                 .target(name: "WidgetShared"),
+                .target(name: "Analytics"),
                 .target(name: "HyperFocusWidget"),
                 .external(name: "ComposableArchitecture"),
+                .external(name: "AmplitudeSwift"),
             ],
             settings: .settings(
                 configurations: [
@@ -119,6 +123,7 @@ let project = Project(
                 .target(name: "Survey"),
                 .target(name: "Domain"),
                 .target(name: "WidgetShared"),
+                .target(name: "Analytics"),
                 .external(name: "ComposableArchitecture"),
             ]
         ),
@@ -246,6 +251,19 @@ let project = Project(
         .moduleTests(
             name: "WidgetShared",
             path: "./Modules/Core/WidgetShared"
+        ),
+        // 분석 이벤트를 보내는 Client. 실제로 보내는 구현(Amplitude)은 App에 있다.
+        .module(
+            name: "Analytics",
+            path: "./Modules/Core/Analytics",
+            dependencies: [
+                .external(name: "Dependencies"),
+                .external(name: "DependenciesMacros"),
+            ]
+        ),
+        .moduleTests(
+            name: "Analytics",
+            path: "./Modules/Core/Analytics"
         ),
         .module(
             name: "CoreNetwork",

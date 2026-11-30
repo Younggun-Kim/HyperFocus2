@@ -12,7 +12,7 @@
 
 ## 요약
 
-**50개 중 48개 구현, 1개 미구현, 1개 제외.**
+**50개 중 48개 구현, 1개 부분 구현, 1개 제외.**
 
 | 영역 | 전체 | ✅ 구현 | 🟡 부분 | ❌ 미구현 | ➖ 제외 |
 | --- | :-: | :-: | :-: | :-: | :-: |
@@ -20,13 +20,13 @@
 | 2. 집중 화면 (타이머) | 13 | 12 | 0 | 0 | 1 |
 | 3. 세션 끝내기 | 12 | 12 | 0 | 0 | 0 |
 | 4. 휴식 | 4 | 4 | 0 | 0 | 0 |
-| 5. 앱·시스템 연동 | 7 | 6 | 0 | 1 | 0 |
-| **합계** | **50** | **48** | **0** | **1** | **1** |
+| 5. 앱·시스템 연동 | 7 | 6 | 1 | 0 | 0 |
+| **합계** | **50** | **48** | **1** | **0** | **1** |
 
 제외는 원본에 있지만 리팩터링에서는 만들지 않기로 한 항목이다.
 
 > 앱 안의 흐름과, 앱 밖과 이어지는 위젯 · Live Activity · 빠른 시작까지 끝났다.
-> 남은 것은 계측(5-2) 하나다. 분석 도구를 먼저 정해야 한다(Amplitude 미도입).
+> 남은 것은 계측(5-2) 하나다. Amplitude로 보내는 길은 놓였고, 이벤트는 아직 하나도 보내지 않는다.
 
 ---
 
@@ -142,7 +142,7 @@
 | # | 기능 | 상태 | 리팩터링 위치 · 메모 |
 | --- | --- | :-: | --- |
 | 5-1 | 앱을 켰을 때 진행 중인 세션이 있으면 집중 화면으로 복원 | ✅ | `FetchCurrentFocusSessionUseCase`, `RootFeature.restoreFocusSession`. 아래 참고 |
-| 5-2 | 계측 이벤트 (시작 · 일시 정지 · 완료 · 포기 · 공유 등 Amplitude) | ❌ | 분석 도구를 아직 들이지 않았다 |
+| 5-2 | 계측 이벤트 (시작 · 일시 정지 · 완료 · 포기 · 공유 등 Amplitude) | 🟡 | `Analytics` 모듈(`AnalyticsClient`, `AnalyticsEvent`), `App/Sources/AnalyticsClient+Amplitude.swift`. 아래 참고 |
 | 5-3 | Live Activity (남은 시간, 일시 정지 상태) | ✅ | `FocusWidgetClient`, `Widget/Sources/FocusLiveActivity.swift`, `FocusActivityAttributes`. 아래 참고 |
 | 5-4 | 홈 화면 위젯 상태 갱신 (카운트다운, 완료, 마지막 세션 값) | ✅ | `HyperFocusWidget` 타깃(`Widget/`), `FocusWidgetState`, `FocusWidgetStore`. 아래 참고 |
 | 5-5 | 위젯 딥링크로 빠른 시작 (`hyperfocus://focus/start`) | ✅ | `FocusDeepLink`, `RootFeature`의 `urlOpened`, `FocusHomeFeature`의 `quickStartRequested`. 아래 참고 |
@@ -153,6 +153,16 @@
 리팩터링은 앱을 켠 뒤 처음 프로필을 받았을 때 한 번 찾는다. 응답을 기다리느라 메인 진입을 늦추지 않으므로, 느리면 홈이 먼저 보이고 집중 화면이 그 위에 뜬다.
 기기에 남은 완료를 먼저 보내고 찾는다. 보내지 못한 완료가 남으면 끝낸 세션이 다시 열릴 수 있어 복원하지 않는다.
 복원한 세션은 타이머를 돌리며 서버에 다시 시작을 알린다(`FocusSessionDetailFeature.State.isRestored`). 원본은 집중 화면에 들어올 때마다 알렸다.
+
+**5-2 메모.** 보내는 길만 놓았다. Amplitude SDK, 키 설정, 계정 식별, 환경 사용자 속성까지 들어갔고 이벤트는 아직 보내지 않는다.
+남은 순서: 홈과 집중 화면 → 완료 · 휴식 · 동기화 → 설문 답의 출처, 앱 진입 경로, 리뷰 · 알림 권한.
+원본과 다른 점:
+
+- 이벤트는 Reducer에서만 보낸다. 원본은 UseCase도 보내서, 같은 UseCase를 두 번 부르면 이벤트가 두 번 나갔다.
+- 계정 식별은 `RootFeature`가 프로필을 받았을 때 한다. 원본은 로그인 UseCase가 했다.
+- 기기 ID(`setDeviceId`)는 맞추지 않는다. 원본은 익명 로그인에 쓴 기기 UUID를 넣었다. 여기서는 그 값이 Data 안에만 있다. SDK가 만든 기기 ID를 쓴다.
+- 내부 트래픽은 빌드 환경(`APP_ENVIRONMENT`), 시뮬레이터, TestFlight로만 가른다. 원본에는 사용자가 직접 켜는 내부 테스터 스위치도 있었다.
+- 키를 커밋하지 않는다(`App/Configs/Secrets.xcconfig`). 키가 없는 빌드는 이벤트를 보내지 않는다.
 
 **5-3 · 5-4 메모.** 집중 화면이 타이머를 시작하고, 멈추고, 시간이 다 되고, 세션을 끝낼 때마다 `FocusWidgetClient.update`로 상태 하나(`FocusWidgetState`)를 알린다.
 Client는 그 값을 App Group 저장소(`FocusWidgetStore`)에 남기고, 위젯을 다시 그리게 하고, Live Activity를 맞춘다. 위젯 확장은 저장소만 읽는다.
@@ -197,4 +207,4 @@ Client는 그 값을 App Group 저장소(`FocusWidgetStore`)에 남기고, 위�
 
 ## 제안하는 순서
 
-1. **계측 (5-2).** 분석 도구를 먼저 정해야 한다.
+1. **계측 (5-2).** 홈과 집중 화면의 이벤트부터 보낸다.

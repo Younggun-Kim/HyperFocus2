@@ -72,3 +72,6 @@ Tuist/.build
 
 ### Claude Code ###
 .claude/
+
+### Secrets ###
+App/Configs/Secrets.xcconfig
