@@ -4,8 +4,12 @@
 public enum DomainError: Error, Sendable, Equatable {
     /// 서버에 닿지 못함(오프라인, 타임아웃)
     case offline
-    /// 인증 없음 또는 만료. 화면 이동은 App의 `RootFeature`가 맡는다
+    /// 서버가 요청을 처리하지 못함(서버 장애)
+    case serverUnavailable
+    /// 인증이 거절됐거나 만료됨. 화면 이동은 App의 `RootFeature`가 맡는다
     case unauthorized
+    /// 기기에 계정이 없음. 계정을 만들 때 서버에 닿지 못했다
+    case signedOut
     /// 찾는 데이터가 없음
     case notFound
     /// 서버가 요청을 거절함(잘못된 값)
@@ -16,4 +20,14 @@ public enum DomainError: Error, Sendable, Equatable {
     case unknown
     /// 요청이 취소됨. 실패가 아니라 흐름이라 Feature는 알리지 않는다
     case cancelled
+}
+
+extension DomainError {
+    /// 요청이 서버에서 처리되지 못했다. 서버가 받고 거절한 것과 구분한다.
+    public var isServerUnreachable: Bool {
+        switch self {
+        case .offline, .serverUnavailable, .signedOut: true
+        case .unauthorized, .notFound, .invalid, .conflict, .unknown, .cancelled: false
+        }
+    }
 }

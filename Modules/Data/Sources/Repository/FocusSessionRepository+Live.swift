@@ -13,6 +13,7 @@ extension FocusSessionRepository: @retroactive DependencyKey {
         store: PendingCompletionStore,
         now: @escaping @Sendable () -> Date = { Date() }
     ) -> Self {
+        // 기기에서만 만든 세션(`isLocal`)은 서버에 없다. 서버를 부르지 않고 끝낸다.
         let completions = FocusCompletionSynchronizer(service: service, store: store, now: now)
         return Self(
             startSession: { request, ambientSoundID in
@@ -27,6 +28,7 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                     .map { $0.toEntity() }
             },
             abandonSession: { session, reason, ambientSoundID in
+                guard !session.isLocal else { return .success(()) }
                 let request = AbandonSessionRequestDTO(
                     // 서버가 마지막으로 받은 값을 그대로 보낸다. 0을 보내면 집중한 시간이 지워진다.
                     actualDurationSeconds: session.actualDurationSeconds,
@@ -39,22 +41,28 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                     .map { _ in }
             },
             pauseSession: { sessionID in
-                await service.request(FocusAPI.Pause(sessionID: sessionID))
+                guard !FocusSession.isLocal(id: sessionID) else { return .success(()) }
+                return await service.request(FocusAPI.Pause(sessionID: sessionID))
                     .domainResult("집중 세션 일시 정지")
                     .map { _ in }
             },
             resumeSession: { sessionID in
-                await service.request(FocusAPI.Resume(sessionID: sessionID))
+                guard !FocusSession.isLocal(id: sessionID) else { return .success(()) }
+                return await service.request(FocusAPI.Resume(sessionID: sessionID))
                     .domainResult("집중 세션 다시 시작")
                     .map { _ in }
             },
             recordProgress: { sessionID, seconds in
+                guard !FocusSession.isLocal(id: sessionID) else { return .success(()) }
                 let request = SessionProgressRequestDTO(actualDurationSeconds: seconds)
                 return await service.request(FocusAPI.RecordProgress(sessionID: sessionID, request: request))
                     .domainResult("집중 진행 기록")
                     .map { _ in }
             },
-            completeSession: { await completions.complete(sessionID: $0, $1, ambientSoundID: $2) },
+            completeSession: { sessionID, completion, ambientSoundID in
+                guard !FocusSession.isLocal(id: sessionID) else { return .success(.notRecorded) }
+                return await completions.complete(sessionID: sessionID, completion, ambientSoundID: ambientSoundID)
+            },
             syncPendingCompletions: { await completions.sync() },
             fetchClaimableSessions: {
                 await service.request(FocusAPI.FetchClaimable())
@@ -67,7 +75,8 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                     .map { _ in }
             },
             fetchMilestone: { sessionID, minute in
-                await service.request(FocusAPI.FetchMilestone(sessionID: sessionID, minute: minute))
+                guard !FocusSession.isLocal(id: sessionID) else { return .failure(.notFound) }
+                return await service.request(FocusAPI.FetchMilestone(sessionID: sessionID, minute: minute))
                     .domainResult("마일스톤 조회")
                     .map { $0.toEntity() }
             }

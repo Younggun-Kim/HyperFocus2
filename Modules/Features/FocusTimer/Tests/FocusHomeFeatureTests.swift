@@ -246,6 +246,17 @@ struct FocusHomeFeatureTests {
         }
     }
 
+    @Test func 기기에서만_돈_세션은_기록에_남지_않았다고_알린다() async {
+        var state = loadedState
+        state.startedSession = Fixture.session
+        let store = makeStore(initialState: state)
+
+        await store.send(.sessionEnded(.completed(.notRecorded))) {
+            $0.startedSession = nil
+            $0.toast = "Nice focus. You were offline, so this one isn't in your log."
+        }
+    }
+
     @Test(arguments: [
         (FocusAbandonReason.mindWandered, "My mind wandered 🦋"),
         (.interrupted, "I got interrupted 🔔"),

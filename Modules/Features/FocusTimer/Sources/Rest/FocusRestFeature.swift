@@ -137,6 +137,8 @@ public struct FocusRestFeature {
             guard !state.hasStarted else { return .none }
             state.hasStarted = true
             // 서버 응답을 기다리지 않고 쉬기 시작한다. 휴식은 서버 없이도 잴 수 있다.
+            // 기기에서만 만든 세션은 서버에 없어 휴식도 서버에 남기지 않는다.
+            guard !state.session.isLocal else { return startTimer(&state) }
             return .merge(
                 startTimer(&state),
                 .run { [id = state.session.id] send in

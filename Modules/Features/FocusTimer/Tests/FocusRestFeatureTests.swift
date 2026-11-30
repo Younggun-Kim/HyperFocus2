@@ -82,6 +82,28 @@ struct FocusRestFeatureTests {
         #expect(started.value == ["session-1"])
     }
 
+    @Test func 기기에서만_만든_세션의_휴식은_서버에_남기지_않고_쉰다() async {
+        let session = FocusSession.local(
+            FocusSessionStart(goal: "Reading", targetDurationSeconds: 1500),
+            uuid: UUID(),
+            startedAt: Fixture.startedAt
+        )
+        let store = makeStore(initialState: .init(session: session)) {
+            $0.startFocusRestUseCase.execute = { _ in
+                Issue.record("서버에 휴식을 남기지 않아야 한다")
+                return .failure(.unknown)
+            }
+        }
+
+        await store.send(.view(.task)) {
+            $0.hasStarted = true
+            $0.endDate = Fixture.startedAt.addingTimeInterval(300)
+        }
+        await store.send(.view(.pauseTapped)) {
+            $0.endDate = nil
+        }
+    }
+
     @Test func 서버에_남기지_못해도_알리고_계속_쉰다() async {
         let store = makeStore {
             $0.startFocusRestUseCase.execute = { _ in .failure(.offline) }

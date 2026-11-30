@@ -89,6 +89,7 @@ public struct FocusHomeFeature {
         static let noDurationSelected = "Please select a focus time."
         static let claimSaved = "Saved to your log."
         static let savedOnDevice = "Saved on this device. We'll sync it when you're back online."
+        static let notRecorded = "Nice focus. You were offline, so this one isn't in your log."
         static let alreadyStarted = "Your focus session has already started."
     }
 
@@ -115,8 +116,10 @@ public struct FocusHomeFeature {
                 case let .completed(outcome):
                     state.goal = ""
                     state.selectedGoal = nil
-                    if outcome == .savedOnDevice {
-                        state.toast = Message.savedOnDevice
+                    switch outcome {
+                    case .recorded: break
+                    case .savedOnDevice: state.toast = Message.savedOnDevice
+                    case .notRecorded: state.toast = Message.notRecorded
                     }
                 case let .abandoned(reason):
                     // 같은 목표로 다시 시작할 수 있게 적은 것을 남겨 둔다.

@@ -8,7 +8,9 @@ extension DomainError {
         switch error {
         case .networkError:
             self = .offline
-        case .tokenNotFound, .sessionExpired:
+        case .tokenNotFound:
+            self = .signedOut
+        case .sessionExpired:
             self = .unauthorized
         case let .httpError(statusCode, _):
             switch statusCode {
@@ -16,6 +18,7 @@ extension DomainError {
             case 404: self = .notFound
             case 400, 422: self = .invalid
             case 409: self = .conflict
+            case 500...: self = .serverUnavailable
             default: self = .unknown
             }
         case .cancelled:

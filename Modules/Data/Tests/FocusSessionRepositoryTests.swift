@@ -60,6 +60,33 @@ struct FocusSessionRepositoryTests {
         #expect(body?.keys.contains("ambientSound") == false)
     }
 
+    // MARK: - 기기에서만 만든 세션
+
+    @Test func 기기에서만_만든_세션은_서버를_부르지_않고_끝낸다() async throws {
+        let service = FakeAPIService(.failure(.unknown("요청하지 않아야 한다")))
+        let repository = makeRepository(service)
+        let session = FocusSession.local(
+            FocusSessionStart(goal: "Reading", targetDurationSeconds: 1500),
+            uuid: UUID(),
+            startedAt: Self.session.startedAt
+        )
+        let completion = FocusSessionCompletion(actualDurationSeconds: 1500, kind: .timerFinished, satisfaction: .good)
+
+        try await repository.pauseSession(session.id).get()
+        try await repository.resumeSession(session.id).get()
+        try await repository.recordProgress(session.id, 60).get()
+        try await repository.abandonSession(session, .userAbandoned(.discarded), "rain").get()
+        let outcome = try await repository.completeSession(session.id, completion, "rain").get()
+        let milestone = await repository.fetchMilestone(session.id, 1)
+
+        #expect(outcome == .notRecorded)
+        #expect(milestone == .failure(.notFound))
+        #expect(service.endpoints.isEmpty)
+        // 기록하지 않는 세션이라 나중에 보낼 것도 남기지 않는다.
+        try await repository.syncPendingCompletions().get()
+        #expect(service.endpoints.isEmpty)
+    }
+
     @Test func 진행_중인_세션에_막히면_conflict를_돌려준다() async {
         let repository = makeRepository(FakeAPIService(.failure(APIError.httpError(statusCode: 409, message: nil))))
 
