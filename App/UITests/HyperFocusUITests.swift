@@ -7,6 +7,8 @@ final class HyperFocusUITests: XCTestCase {
 
     func test_앱을_실행하면_타이머와_기록_탭이_보인다() {
         let app = XCUIApplication()
+        // 테스트가 띄운 앱은 분석 이벤트를 보내지 않는다 (`AppEnvironment.uiTestingArgument`).
+        app.launchArguments.append("-uiTesting")
         app.launch()
 
         XCTAssertTrue(app.tabBars.buttons["타이머"].waitForExistence(timeout: 5))
@@ -21,6 +23,8 @@ final class HyperFocusUITests: XCTestCase {
         throw XCTSkip("기록 탭이 SessionLogHomeView로 바뀌어 불러오기 화면 연결 전까지")
 
         let app = XCUIApplication()
+        // 테스트가 띄운 앱은 분석 이벤트를 보내지 않는다 (`AppEnvironment.uiTestingArgument`).
+        app.launchArguments.append("-uiTesting")
         app.launch()
 
         app.tabBars.buttons["기록"].tap()

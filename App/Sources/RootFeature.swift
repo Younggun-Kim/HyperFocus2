@@ -189,7 +189,7 @@ struct RootFeature {
             case .logPath(.element(id: _, action: .setting(.delegate(.logout)))):
                 state.resetForLogout()
                 // 토큰이 지워졌으니 익명 계정을 다시 받는다.
-                return .merge(forgetAnalyticsUser(), ensureSignedIn())
+                return .concatenate(forgetAnalyticsUser(), ensureSignedIn())
 
             case let .timer(.delegate(.sessionStarted(session))):
                 state.focus = .session(FocusSessionDetailFeature.State(session: session))
@@ -326,7 +326,7 @@ struct RootFeature {
         case .sessionExpired:
             // 로그아웃과 같은 흐름이다. 보던 계정 화면을 닫고 익명 계정으로 다시 시작한다.
             state.resetForLogout()
-            return .merge(forgetAnalyticsUser(), ensureSignedIn())
+            return .concatenate(forgetAnalyticsUser(), ensureSignedIn())
 
         case let .focusSessionRestored(session):
             // 응답을 기다리는 사이 새 세션을 시작했으면 그 화면을 그대로 둔다.
@@ -373,11 +373,13 @@ struct RootFeature {
     private func identifyAnalyticsUser(_ profile: Profile) -> Effect<Action> {
         .run { _ in
             analyticsClient.setUserID(profile.userId)
-            analyticsClient.setUserProperties(["account_type": profile.isAppleUser ? "apple" : "guest"])
+            analyticsClient.setUserProperties([
+                AnalyticsUserProperty.accountType: profile.isAppleUser ? "apple" : "guest",
+            ])
         }
     }
 
-    /// 로그아웃한 뒤의 이벤트가 이전 계정에 붙지 않게 한다.
+    /// 로그아웃한 뒤의 이벤트가 이전 계정에 붙지 않게 한다. 새 계정을 받기 전에 끝나야 한다.
     private func forgetAnalyticsUser() -> Effect<Action> {
         .run { _ in
             analyticsClient.setUserID(nil)

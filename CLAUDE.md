@@ -49,7 +49,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 | CoreNetwork | 통신 공통 코드 (`APIService`, `APIEndpoint`, 토큰 갱신) | Alamofire | Data | `Modules/Core/CoreNetwork/CLAUDE.md` |
 | Util | 순수 유틸리티 | 없음 | 모든 모듈 | - |
 | DesignSystem | 공통 UI 리소스와 컴포넌트 (`Resources/`의 에셋, `DesignSystemAsset` 접근자) | 없음 | Feature, App | - |
-| Analytics | 분석 이벤트를 보내는 Client(`AnalyticsClient`)와 이벤트 타입(`AnalyticsEvent`). 실제로 보내는 구현은 App에 있다 | swift-dependencies만 | Feature, App | - |
+| Analytics | 분석 이벤트를 보내는 Client(`AnalyticsClient`), 이벤트 타입(`AnalyticsEvent`), 사용자 속성 키(`AnalyticsUserProperty`). 실제로 보내는 구현은 App에 있다 | swift-dependencies만 | Feature, App | - |
 | WidgetShared | 앱과 위젯 확장이 함께 쓰는 것 (위젯 상태 `FocusWidgetState`, App Group 저장소 `FocusWidgetStore`, Live Activity 속성, 딥링크 `FocusDeepLink`) | 없음 | Feature, App, Widget | - |
 | Widget | 홈 화면 위젯과 Live Activity (앱 확장 `HyperFocusWidget`, `Widget/`) | WidgetShared | App이 번들에 넣는다 | - |
 
@@ -85,7 +85,7 @@ App ──→ Feature ──→ Domain ←── Data ──→ CoreNetwork ─�
 - 경계는 `@DependencyClient` struct, 이름은 `XxxRepository` / `XxxUseCase`, 시그니처는 처음부터 `async`, 반환은 `Result<_, DomainError>`. 앱 전역 이벤트와 구독하는 값만 `AsyncStream`을 돌려준다(`Modules/Domain/CLAUDE.md`).
 - Repository 메서드는 `fetch`(읽기) / `observe`(구독) / 도메인 동사(상태 변경) 뒤에 대상 명사를 붙인다(`fetchCurrentSession`, `claimSession`). 자세한 표는 `Modules/Domain/CLAUDE.md`.
 - 환경별 값은 xcconfig → 빌드 설정 → Info.plist로 흘려보낸다(`App/CLAUDE.md`). API 주소는 `API_BASE_URL`.
-- 비밀값은 gitignore된 `App/Configs/Secrets.xcconfig`에 둔다. 처음 받으면 `Secrets.xcconfig.example`을 복사해 채운다. 없어도 빌드되고, 그 빌드는 분석 이벤트를 보내지 않는다.
+- 비밀값은 gitignore된 `App/Configs/Secrets.xcconfig`에 둔다. 처음 받으면 `Secrets.xcconfig.example`을 복사해 채운다. 없어도 빌드되고, 그 빌드는 분석 이벤트를 보내지 않는다. 아카이브는 키가 비면 실패한다.
 - 로깅은 `os.Logger`. subsystem은 번들 ID, category는 모듈 이름. 사용자 데이터와 토큰은 `privacy: .private`(기본값).
 - 유닛 테스트는 Swift Testing, UI 테스트는 XCTest. 계층별 필수 테스트는 디렉터리별 `CLAUDE.md`에 있다.
 - 크래시 리포팅 도구는 아직 정하지 않았다.

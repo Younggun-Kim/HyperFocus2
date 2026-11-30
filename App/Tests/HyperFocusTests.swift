@@ -635,21 +635,16 @@ struct RootFeatureTests {
         #expect(userProperties.value == [["account_type": "apple"]])
     }
 
-    @Test func 로그아웃하면_분석_도구의_계정을_비우고_새_계정을_알린다() async {
+    @Test func 로그아웃하면_분석_도구의_계정을_비운_뒤에_새_계정을_알린다() async {
         var state = RootFeature.State()
         state.isSignInChecked = true
         state.$profile.withLock { $0 = .mock }
         state.logPath.append(.setting(SettingFeature.State(profile: state.$profile)))
-        // 계정을 비운 뒤에 새 계정이 들어오도록 다시 로그인하는 일을 붙잡아 둔다.
-        let (signInGate, allowSignIn) = AsyncStream<Void>.makeStream()
         let userIDs = LockIsolated<[String?]>([])
         let store = TestStore(initialState: state) {
             RootFeature()
         } withDependencies: {
-            $0.ensureSignedInUseCase.execute = {
-                for await _ in signInGate { break }
-                return .success(())
-            }
+            $0.ensureSignedInUseCase.execute = { .success(()) }
             $0.ignoreAccountPrefetch()
             $0.fetchProfileUseCase.execute = { .success(.mock) }
             $0.analyticsClient.setUserID = { id in userIDs.withValue { $0.append(id) } }
@@ -657,8 +652,6 @@ struct RootFeatureTests {
         store.exhaustivity = .off
 
         await store.send(.logPath(.element(id: 0, action: .setting(.delegate(.logout)))))
-        await Task.yield()
-        allowSignIn.yield()
         await store.finish()
 
         #expect(userIDs.value == [nil, Profile.mock.userId])
@@ -952,9 +945,18 @@ struct AppEnvironmentTests {
     private func environment(
         name: String = "prod",
         isSimulator: Bool = false,
-        isTestFlight: Bool = false
+        isTestFlight: Bool = false,
+        isTestRun: Bool = false,
+        amplitudeAPIKey: String = "key"
     ) -> AppEnvironment {
-        AppEnvironment(name: name, isSimulator: isSimulator, isTestFlight: isTestFlight, appVersion: "1.0 (1)")
+        AppEnvironment(
+            name: name,
+            isSimulator: isSimulator,
+            isTestFlight: isTestFlight,
+            isTestRun: isTestRun,
+            appVersion: "1.0 (1)",
+            amplitudeAPIKey: amplitudeAPIKey
+        )
     }
 
     @Test func 스토어에서_받은_운영_빌드만_실사용으로_본다() {
@@ -971,5 +973,21 @@ struct AppEnvironmentTests {
             "is_internal": true,
             "app_version": "1.0 (1)",
         ])
+    }
+
+    @Test func 키가_있으면_이벤트를_보낸다() {
+        #expect(environment().analyticsAPIKey == "key")
+    }
+
+    @Test func 키가_비었으면_이벤트를_보내지_않는다() {
+        #expect(environment(amplitudeAPIKey: "").analyticsAPIKey == nil)
+    }
+
+    @Test func 테스트_실행_중에는_키가_있어도_이벤트를_보내지_않는다() {
+        #expect(environment(isTestRun: true).analyticsAPIKey == nil)
+    }
+
+    @Test func 테스트의_호스트로_뜬_앱은_테스트_실행으로_본다() {
+        #expect(AppEnvironment().isTestRun)
     }
 }

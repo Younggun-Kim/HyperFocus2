@@ -142,7 +142,7 @@
 | # | 기능 | 상태 | 리팩터링 위치 · 메모 |
 | --- | --- | :-: | --- |
 | 5-1 | 앱을 켰을 때 진행 중인 세션이 있으면 집중 화면으로 복원 | ✅ | `FetchCurrentFocusSessionUseCase`, `RootFeature.restoreFocusSession`. 아래 참고 |
-| 5-2 | 계측 이벤트 (시작 · 일시 정지 · 완료 · 포기 · 공유 등 Amplitude) | 🟡 | `Analytics` 모듈(`AnalyticsClient`, `AnalyticsEvent`), `App/Sources/AnalyticsClient+Amplitude.swift`. 아래 참고 |
+| 5-2 | 계측 이벤트 (시작 · 일시 정지 · 완료 · 포기 · 공유 등 Amplitude) | 🟡 | `Analytics` 모듈(`AnalyticsClient`, `AnalyticsEvent`), `App/Sources/AnalyticsClient+Amplitude.swift`, `AppEnvironment`. 아래 참고 |
 | 5-3 | Live Activity (남은 시간, 일시 정지 상태) | ✅ | `FocusWidgetClient`, `Widget/Sources/FocusLiveActivity.swift`, `FocusActivityAttributes`. 아래 참고 |
 | 5-4 | 홈 화면 위젯 상태 갱신 (카운트다운, 완료, 마지막 세션 값) | ✅ | `HyperFocusWidget` 타깃(`Widget/`), `FocusWidgetState`, `FocusWidgetStore`. 아래 참고 |
 | 5-5 | 위젯 딥링크로 빠른 시작 (`hyperfocus://focus/start`) | ✅ | `FocusDeepLink`, `RootFeature`의 `urlOpened`, `FocusHomeFeature`의 `quickStartRequested`. 아래 참고 |
@@ -162,7 +162,8 @@
 - 계정 식별은 `RootFeature`가 프로필을 받았을 때 한다. 원본은 로그인 UseCase가 했다.
 - 기기 ID(`setDeviceId`)는 맞추지 않는다. 원본은 익명 로그인에 쓴 기기 UUID를 넣었다. 여기서는 그 값이 Data 안에만 있다. SDK가 만든 기기 ID를 쓴다.
 - 내부 트래픽은 빌드 환경(`APP_ENVIRONMENT`), 시뮬레이터, TestFlight로만 가른다. 원본에는 사용자가 직접 켜는 내부 테스터 스위치도 있었다.
-- 키를 커밋하지 않는다(`App/Configs/Secrets.xcconfig`). 키가 없는 빌드는 이벤트를 보내지 않는다.
+- 키를 커밋하지 않는다(`App/Configs/Secrets.xcconfig`). 키가 없는 빌드는 이벤트를 보내지 않고, 아카이브는 실패한다.
+- 테스트 실행 중에는 SDK를 켜지 않는다.
 
 **5-3 · 5-4 메모.** 집중 화면이 타이머를 시작하고, 멈추고, 시간이 다 되고, 세션을 끝낼 때마다 `FocusWidgetClient.update`로 상태 하나(`FocusWidgetState`)를 알린다.
 Client는 그 값을 App Group 저장소(`FocusWidgetStore`)에 남기고, 위젯을 다시 그리게 하고, Live Activity를 맞춘다. 위젯 확장은 저장소만 읽는다.

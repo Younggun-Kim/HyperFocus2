@@ -50,6 +50,20 @@ let project = Project(
                 "com.apple.security.application-groups": ["$(APP_GROUP_ID)"],
                 "com.apple.developer.applesignin": ["Default"],
             ]),
+            scripts: [
+                // 키 없이 만든 아카이브는 지표를 하나도 보내지 않는데, 겉으로는 알 수 없다.
+                .pre(
+                    script: """
+                    if [ -z "$AMPLITUDE_API_KEY" ]; then
+                      echo "error: AMPLITUDE_API_KEY가 비었다. App/Configs/Secrets.xcconfig를 확인한다."
+                      exit 1
+                    fi
+                    """,
+                    name: "Check Secrets",
+                    basedOnDependencyAnalysis: false,
+                    runForInstallBuildsOnly: true
+                ),
+            ],
             dependencies: [
                 .target(name: "Splash"),
                 .target(name: "FocusTimer"),
