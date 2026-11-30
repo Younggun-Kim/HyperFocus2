@@ -1,4 +1,5 @@
 import Analytics
+import BaseFeature
 import ComposableArchitecture
 import Splash
 import FocusTimer
@@ -62,6 +63,10 @@ struct RootFeature {
         var isFocusRestoreChecked = false
         /// 위젯이나 Quick Action이 바로 시작해 달라고 했다. 메인으로 넘어가면 시작한다.
         var hasPendingQuickStart = false
+        /// 이번 실행에서 앱을 켜다 실패한 횟수. 분석 이벤트에 싣는다.
+        var launchFailureCount = 0
+        /// 분석 이벤트로 이미 남긴 세션 완료. 같은 세션을 만족도를 골라 다시 끝내도 한 번만 남긴다.
+        var trackedCompletions: Set<TrackedCompletion> = []
         @Presents var alert: AlertState<Alert>?
         /// 진행 중인 집중 화면이나 휴식 화면. 있는 동안 메인 위를 덮는다.
         @Presents var focus: Focus.State?
@@ -80,6 +85,19 @@ struct RootFeature {
         var isLaunching: Bool {
             !isSplashFinished || !isSignInChecked || !isUpdateChecked
         }
+    }
+
+    /// 세션 하나가 끝나며 남기는 분석 이벤트의 갈래. 갈래마다 한 번만 남긴다.
+    struct TrackedCompletion: Hashable {
+        enum Phase: Hashable {
+            /// 서버에 닿지 못해 기기에 남겼다.
+            case deferred
+            /// 서버 기록에 남았거나 버려져, 더 보낼 것이 없다.
+            case settled
+        }
+
+        var sessionID: FocusSession.ID
+        var phase: Phase
     }
 
     enum Action {
@@ -103,8 +121,10 @@ struct RootFeature {
             case tabSelected(Tab)
             /// 앱이 다시 활성 상태가 됐다.
             case sceneActivated
-            /// 위젯, Live Activity, 홈 화면 Quick Action이 앱을 열었다.
+            /// 위젯이나 Live Activity가 앱을 열었다.
             case urlOpened(URL)
+            /// 홈 화면 Quick Action으로 바로 시작해 달라고 했다.
+            case quickActionTapped
         }
 
         /// UseCase 응답.
@@ -116,6 +136,8 @@ struct RootFeature {
             case sessionExpired
             /// 앱이 꺼지기 전에 하던 집중 세션을 찾았다.
             case focusSessionRestored(FocusSession)
+            /// 세션 완료 한 건에 생긴 일. 집중 화면에서 끝낸 것도, 나중에 동기화한 것도 여기로 온다.
+            case focusCompletionReported(FocusCompletionReport)
         }
     }
 
@@ -126,6 +148,7 @@ struct RootFeature {
     @Dependency(\.syncSettingUseCase) var syncSettingUseCase
     @Dependency(\.syncFocusCompletionsUseCase) var syncFocusCompletionsUseCase
     @Dependency(\.fetchCurrentFocusSessionUseCase) var fetchCurrentFocusSessionUseCase
+    @Dependency(\.observeFocusCompletionReportsUseCase) var observeFocusCompletionReportsUseCase
     @Dependency(\.openURL) var openURL
     @Dependency(\.analyticsClient) var analyticsClient
 
@@ -256,6 +279,7 @@ struct RootFeature {
         case .task:
             return .merge(
                 observeSessionExpired(),
+                observeFocusCompletionReports(),
                 checkAppUpdate()
             )
 
@@ -269,15 +293,20 @@ struct RootFeature {
             return .merge(syncSetting(profile), syncFocusCompletions())
 
         case let .tabSelected(tab):
+            guard state.selectedTab != tab else { return .none }
             state.selectedTab = tab
-            return .none
+            return track(.viewTab(tab))
 
         case let .urlOpened(url):
             // 진행 중인 세션을 보여 달라는 주소(`detail`)는 앱이 열리는 것으로 충분하다.
-            if FocusDeepLink(url: url) == .start {
-                state.hasPendingQuickStart = true
-            }
-            return .none
+            guard FocusDeepLink(url: url) == .start else { return .none }
+            state.hasPendingQuickStart = true
+            return track(.appLaunched(source: "widget"))
+
+        case .quickActionTapped:
+            // 위젯을 눌렀을 때와 같은 길로 시작한다.
+            state.hasPendingQuickStart = true
+            return track(.appLaunched(source: "quick_action"))
         }
     }
 
@@ -306,9 +335,9 @@ struct RootFeature {
                 let restoresFocus = !state.isFocusRestoreChecked
                 state.isFocusRestoreChecked = true
                 return accountReady(profile, restoresFocus: restoresFocus)
-            case .failure:
+            case let .failure(error):
                 state.needsSignInRetry = true
-                return .none
+                return trackLaunchFailure(&state, stage: "login", error)
             }
 
         case let .checkAppUpdateResponse(result):
@@ -316,10 +345,13 @@ struct RootFeature {
             case let .success(update) where update.policy != .upToDate:
                 state.pendingUpdate = update
                 state.presentUpdateAlertIfNeeded()
-            case .success, .failure:
+            case .success:
+                state.isUpdateChecked = true
+            case let .failure(error):
                 // 확인에 실패하면 막지 않는다. 강제 업데이트인지는 서버가 답했을 때만 알 수 있고,
                 // 스플래시에 가둬 두면 오프라인으로 처음 연 사용자는 로고만 보다 떠난다.
                 state.isUpdateChecked = true
+                return trackLaunchFailure(&state, stage: "version_check", error)
             }
             return .none
 
@@ -334,6 +366,16 @@ struct RootFeature {
             state.selectedTab = .timer
             state.focus = .session(FocusSessionDetailFeature.State(session: session, isRestored: true))
             return .send(.survey(.cancelCheck))
+
+        case let .focusCompletionReported(report):
+            let phase: TrackedCompletion.Phase = if case .deferred = report.event { .deferred } else { .settled }
+            let key = TrackedCompletion(sessionID: report.sessionID, phase: phase)
+            guard state.trackedCompletions.insert(key).inserted else { return .none }
+            return .run { _ in
+                for event in AnalyticsEvent.focusCompletion(report) {
+                    analyticsClient.track(event)
+                }
+            }
         }
     }
 
@@ -386,6 +428,20 @@ struct RootFeature {
         }
     }
 
+    private func trackLaunchFailure(_ state: inout State, stage: String, _ error: DomainError) -> Effect<Action> {
+        guard error != .cancelled else { return .none }
+        state.launchFailureCount += 1
+        return track(
+            .appLaunchBlocked(stage: stage, reason: error.analyticsReason, attempt: state.launchFailureCount)
+        )
+    }
+
+    private func track(_ event: AnalyticsEvent) -> Effect<Action> {
+        .run { _ in
+            analyticsClient.track(event)
+        }
+    }
+
     /// 진행 중인 세션이 없거나 찾지 못하면 아무 일도 하지 않는다. 홈에서 그대로 새로 시작할 수 있다.
     private func restoreFocusSession() -> Effect<Action> {
         .run { send in
@@ -412,6 +468,15 @@ struct RootFeature {
     private func checkAppUpdate() -> Effect<Action> {
         .run { send in
             await send(.effect(.checkAppUpdateResponse(checkAppUpdateUseCase.execute())))
+        }
+    }
+
+    /// 앱이 살아 있는 동안 세션 완료에 생긴 일을 받는다. 뷰의 `.task`가 끝나면 함께 끝난다.
+    private func observeFocusCompletionReports() -> Effect<Action> {
+        .run { send in
+            for await report in observeFocusCompletionReportsUseCase.execute() {
+                await send(.effect(.focusCompletionReported(report)))
+            }
         }
     }
 

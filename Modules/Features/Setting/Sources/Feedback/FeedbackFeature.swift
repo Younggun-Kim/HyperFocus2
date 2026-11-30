@@ -3,6 +3,7 @@
 //  Setting
 //
 
+import Analytics
 import ComposableArchitecture
 import Domain
 import Foundation
@@ -42,6 +43,8 @@ public struct FeedbackFeature {
         /// 사용자가 화면에서 한 일.
         @CasePathable
         public enum ViewAction {
+            /// 화면이 보이면 온다.
+            case task
             case categoryTapped(FeedbackCategory)
             case textChanged(String)
             case closeTapped
@@ -63,6 +66,7 @@ public struct FeedbackFeature {
 
     @Dependency(\.sendFeedbackUseCase) var sendFeedbackUseCase
     @Dependency(\.dismiss) var dismiss
+    @Dependency(\.analyticsClient) var analyticsClient
 
     public init() {}
 
@@ -86,6 +90,9 @@ public struct FeedbackFeature {
 
     private func viewAction(_ state: inout State, _ action: Action.ViewAction) -> Effect<Action> {
         switch action {
+        case .task:
+            return .run { _ in analyticsClient.track(.viewFeedbackSheet) }
+
         case let .categoryTapped(category):
             state.category = category
             return .none
@@ -100,7 +107,11 @@ public struct FeedbackFeature {
         case .sendTapped:
             guard state.canSend else { return .none }
             state.isSending = true
-            return sendFeedback(category: state.category, content: state.text)
+            let event = AnalyticsEvent.clickFeedbackSend(state.category, textLength: state.text.count)
+            return .merge(
+                .run { _ in analyticsClient.track(event) },
+                sendFeedback(category: state.category, content: state.text)
+            )
         }
     }
 

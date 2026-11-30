@@ -1,7 +1,7 @@
 import Domain
 import Foundation
 
-/// 화면이 쓰는 필드만 받는다. 서버는 초 단위 집계와 세션 평가도 함께 보낸다.
+/// 화면과 분석 이벤트가 쓰는 필드만 받는다. 서버는 세션 평가도 함께 보낸다.
 struct DashboardResponseDTO: Decodable, Sendable, Equatable {
     let isEmpty: Bool
     let todayFocusDisplay: String?
@@ -9,6 +9,10 @@ struct DashboardResponseDTO: Decodable, Sendable, Equatable {
     let weekTotalDisplay: String?
     let weeklyData: [DailyFocusDTO]?
     let timeline: [TimelineEntryDTO]?
+    var todayFocusSeconds: Int?
+    var todaySessionCount: Int?
+    /// 서버 값: `INCREASE` | `DECREASE` | `SAME` | `NONE`
+    var diffType: String?
 }
 
 struct DailyFocusDTO: Decodable, Sendable, Equatable {
@@ -36,8 +40,22 @@ extension DashboardResponseDTO {
             weekTotalText: weekTotalDisplay,
             week: (weeklyData ?? []).map { DailyFocus(day: $0.date, focusMinutes: $0.focusMinutes ?? 0) },
             // 모르는 종류는 버린다. 서버가 종류를 늘려도 화면 전체가 실패하지 않게 한다.
-            timeline: (timeline ?? []).compactMap { $0.toEntity() }
+            timeline: (timeline ?? []).compactMap { $0.toEntity() },
+            todayFocusSeconds: todayFocusSeconds,
+            todaySessionCount: todaySessionCount,
+            comparison: comparison
         )
+    }
+
+    /// 모르는 값은 없는 것으로 본다.
+    private var comparison: SessionLogDashboard.Comparison? {
+        switch diffType {
+        case "INCREASE": .increase
+        case "DECREASE": .decrease
+        case "SAME": .same
+        case "NONE": SessionLogDashboard.Comparison.none
+        default: nil
+        }
     }
 }
 

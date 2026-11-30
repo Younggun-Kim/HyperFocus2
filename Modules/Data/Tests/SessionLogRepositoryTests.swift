@@ -11,6 +11,8 @@ struct SessionLogRepositoryTests {
       "data": {
         "isEmpty": false,
         "todayFocusSeconds": 5400,
+        "todaySessionCount": 3,
+        "diffType": "INCREASE",
         "todayFocusDisplay": "1h 30m",
         "diffMessage": "30m more than yesterday",
         "weekTotalDisplay": "4h 10m",
@@ -61,7 +63,10 @@ struct SessionLogRepositoryTests {
                     durationSeconds: 900,
                     durationMinutes: 15
                 ),
-            ]
+            ],
+            todayFocusSeconds: 5400,
+            todaySessionCount: 3,
+            comparison: .increase
         ))
         let endpoint = try #require(service.endpoints.first as? SessionLogAPI.FetchDashboard)
         #expect(endpoint.method == .get)

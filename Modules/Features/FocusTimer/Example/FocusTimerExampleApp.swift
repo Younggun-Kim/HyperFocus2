@@ -14,7 +14,8 @@ struct FocusTimerExampleApp: App {
         prepareDependencies {
             $0.focusSuggestionRepository.fetchGoalSuggestions = {
                 try? await Task.sleep(for: .seconds(1))
-                return .success(arguments.contains("-empty") ? [] : .example)
+                let isEmpty = arguments.contains("-empty")
+                return .success(FocusGoalSuggestions(goals: isEmpty ? [] : .example, history: .reported(!isEmpty)))
             }
             $0.focusSuggestionRepository.fetchDurationSuggestions = {
                 try? await Task.sleep(for: .seconds(1))

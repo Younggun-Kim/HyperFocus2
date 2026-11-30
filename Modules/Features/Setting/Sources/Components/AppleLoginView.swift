@@ -7,6 +7,8 @@ import SwiftUI
 struct AppleLoginView: View {
     var email: String?
     var isLoading = false
+    /// 로그인 버튼을 눌러 Apple 인증을 시작했다.
+    var onRequest: () -> Void = {}
     var onCompletion: (AppleSignInResult) -> Void = { _ in }
 
     var body: some View {
@@ -38,6 +40,7 @@ struct AppleLoginView: View {
             SignInWithAppleButton(
                 onRequest: { request in
                     request.requestedScopes = [.fullName, .email]
+                    onRequest()
                 },
                 onCompletion: { result in
                     onCompletion(AppleSignInResult(result))

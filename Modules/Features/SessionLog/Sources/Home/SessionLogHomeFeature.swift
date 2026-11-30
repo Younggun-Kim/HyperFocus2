@@ -5,6 +5,7 @@
 //  Created by 김영건 on 11/24/26.
 //
 
+import Analytics
 import BaseFeature
 import ComposableArchitecture
 import Domain
@@ -61,6 +62,7 @@ public struct SessionLogHomeFeature {
     }
 
     @Dependency(\.fetchSessionLogDashboardUseCase) var fetchSessionLogDashboardUseCase
+    @Dependency(\.analyticsClient) var analyticsClient
     @Dependency(\.date.now) var now
     @Dependency(\.timeZone) var timeZone
 
@@ -74,7 +76,7 @@ public struct SessionLogHomeFeature {
         Reduce { state, action in
             switch action {
             case .prefetch:
-                return fetchDashboard()
+                return fetchDashboard(tracksView: false)
 
             case .view(let action):
                 return viewAction(&state, action)
@@ -97,13 +99,16 @@ public struct SessionLogHomeFeature {
                 // 받기 전에도 오늘 칸을 표시한다.
                 state.chart = WeeklyChart(week: [], today: now, timeZone: timeZone)
             }
-            return fetchDashboard()
+            return fetchDashboard(tracksView: true)
 
         case .settingTapped:
             return .send(.delegate(.settingTapped))
 
         case .startTapped:
-            return .send(.delegate(.startFocusTapped))
+            return .merge(
+                .run { _ in analyticsClient.track(.clickLogEmptyStart) },
+                .send(.delegate(.startFocusTapped))
+            )
 
         case .toastDismissed:
             state.toast = nil
@@ -129,9 +134,14 @@ public struct SessionLogHomeFeature {
     }
 
     /// 화면이 사라져 취소되면 `send`가 액션을 버린다.
-    private func fetchDashboard() -> Effect<Action> {
+    /// - Parameter tracksView: 화면이 보여서 받는 것이면 본 것을 분석 이벤트로 남긴다. 미리 받아 둘 때는 남기지 않는다.
+    private func fetchDashboard(tracksView: Bool) -> Effect<Action> {
         .run { send in
-            await send(.effect(.dashboardResponse(fetchSessionLogDashboardUseCase.execute())))
+            let result = await fetchSessionLogDashboardUseCase.execute()
+            if tracksView, result != .failure(.cancelled) {
+                analyticsClient.track(.viewLogDashboard(try? result.get()))
+            }
+            await send(.effect(.dashboardResponse(result)))
         }
         .cancellable(id: CancelID.fetchDashboard, cancelInFlight: true)
     }

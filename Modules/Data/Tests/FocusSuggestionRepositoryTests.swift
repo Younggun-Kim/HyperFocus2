@@ -29,12 +29,23 @@ struct FocusSuggestionRepositoryTests {
         let service = FakeAPIService(.json(Self.goalsJSON))
         let repository = FocusSuggestionRepository.live(service: service)
 
-        let goals = try await repository.fetchGoalSuggestions().get()
+        let suggestions = try await repository.fetchGoalSuggestions().get()
 
-        #expect(goals == [FocusGoalSuggestion(goal: "Reading", durationSeconds: 1500)])
+        #expect(suggestions.goals == [FocusGoalSuggestion(goal: "Reading", durationSeconds: 1500)])
+        #expect(suggestions.history == .reported(true))
         let endpoint = try #require(service.endpoints.first as? FocusAPI.FetchGoalSuggestions)
         #expect(endpoint.path == "/api/v1/focus/suggestions")
         #expect(endpoint.method == .get)
+    }
+
+    @Test(arguments: [("PERSONALIZED", true), ("DEFAULT", false)])
+    func 서버가_기록_보유_여부를_주지_않으면_추천의_종류로_미뤄_본다(type: String, hasHistory: Bool) async throws {
+        let json = #"{"success": true, "data": {"type": "\#(type)", "suggestions": []}}"#
+        let repository = FocusSuggestionRepository.live(service: FakeAPIService(.json(json)))
+
+        let suggestions = try await repository.fetchGoalSuggestions().get()
+
+        #expect(suggestions.history == .inferred(hasHistory))
     }
 
     @Test func 시간_추천을_Entity로_바꾼다() async throws {

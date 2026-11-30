@@ -19,7 +19,7 @@ struct ClaimReviewPromptUseCaseTests {
         } operation: {
             await ClaimReviewPromptUseCase.liveValue.execute(satisfaction, appVersion)
         }
-        return (result, saved.value)
+        return (result.map(\.shouldPrompt), saved.value)
     }
 
     @Test func 첫_세션을_남기면_묻고_이_버전에서_물은_것으로_남긴다() async {
@@ -60,6 +60,29 @@ struct ClaimReviewPromptUseCaseTests {
         let result = await claim(history: ReviewPromptHistory(), satisfaction: satisfaction)
 
         #expect(result.shouldPrompt == .success(true))
+    }
+
+    @Test func 묻지_않으면_이유와_센_세션_수를_함께_돌려준다() async {
+        let history = ReviewPromptHistory(completedSessionCount: 3, lastPromptedVersion: "2.0.0")
+        let decide = { (satisfaction: FocusSatisfaction?, version: String) in
+            await withDependencies {
+                $0.reviewPromptRepository.fetchReviewPromptHistory = { .success(history) }
+                $0.reviewPromptRepository.updateReviewPromptHistory = { _ in .success(()) }
+            } operation: {
+                await ClaimReviewPromptUseCase.liveValue.execute(satisfaction, version)
+            }
+        }
+
+        #expect(
+            await decide(nil, "2.0.0")
+                == .success(ReviewPromptDecision(verdict: .alreadyPromptedThisVersion, completedSessionCount: 4))
+        )
+        // 산만했다는 답이 물은 버전보다 먼저다.
+        #expect(
+            await decide(.distracted, "2.0.0")
+                == .success(ReviewPromptDecision(verdict: .distracted, completedSessionCount: 4))
+        )
+        #expect(await decide(nil, "2.1.0") == .success(ReviewPromptDecision(verdict: .prompt, completedSessionCount: 4)))
     }
 
     @Test func 기록을_읽지_못하면_묻지_않고_에러를_돌려준다() async {

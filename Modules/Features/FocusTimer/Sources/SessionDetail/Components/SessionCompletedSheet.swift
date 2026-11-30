@@ -6,6 +6,7 @@ struct SessionCompletedSheet: View {
     let satisfaction: FocusSatisfaction?
     let shareCard: ShareCardContent
     let onSelect: (FocusSatisfaction) -> Void
+    let onShare: () -> Void
     let onFinish: () -> Void
     let onRest: () -> Void
     let onFeedback: () -> Void
@@ -38,6 +39,8 @@ struct SessionCompletedSheet: View {
                     ShareLink(item: shareImage, preview: SharePreview("Share this", image: shareImage)) {
                         ButtonLabel(title: "Share this", color: DesignSystemAsset.Colors.systemBlue.swiftUIColor)
                     }
+                    // ShareLink는 눌렀다는 것을 알려 주지 않아 탭을 함께 받는다.
+                    .simultaneousGesture(TapGesture().onEnded(onShare))
                 }
 
                 Button(action: onFinish) {
@@ -104,6 +107,7 @@ private extension FocusSatisfaction {
         satisfaction: satisfaction,
         shareCard: ShareCardContent(actualSeconds: 1500, targetSeconds: 1500, goal: "Reading"),
         onSelect: { satisfaction = $0 },
+        onShare: {},
         onFinish: {},
         onRest: {},
         onFeedback: {}

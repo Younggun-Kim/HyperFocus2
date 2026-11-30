@@ -6,9 +6,20 @@ public struct FocusSuggestions: Sendable, Equatable {
     public var goals: [FocusGoalSuggestion]
     /// 비어 있지 않다. 받지 못하면 `FocusDuration.defaults`를 쓴다.
     public var durations: [FocusDuration]
+    /// 지난 기록이 있는지. 목표 추천을 받지 못했으면 알 수 없어 nil이다.
+    public var history: FocusHistory?
+    /// 시간 추천을 받지 못한 이유. 있으면 `durations`는 기본 시간이다.
+    public var durationFailure: DomainError?
 
-    public init(goals: [FocusGoalSuggestion], durations: [FocusDuration]) {
+    public init(
+        goals: [FocusGoalSuggestion],
+        durations: [FocusDuration],
+        history: FocusHistory? = nil,
+        durationFailure: DomainError? = nil
+    ) {
         self.goals = goals
         self.durations = durations
+        self.history = history
+        self.durationFailure = durationFailure
     }
 }

@@ -64,6 +64,7 @@ struct FocusCompletionSyncTests {
         .init(
             sessionID: sessionID,
             actualDurationSeconds: 1500,
+            targetDurationSeconds: localStart?.targetDurationSeconds,
             completionType: "AUTO",
             satisfaction: satisfaction,
             ambientSound: ambientSound,
@@ -145,6 +146,82 @@ struct FocusCompletionSyncTests {
             try await repository.completeSession(Self.session, completion, nil).get()
         }
         #expect(store.load().isEmpty)
+    }
+
+    // MARK: - 생긴 일 알리기
+
+    /// 지금까지 알린 것을 모은다. 스트림을 끝내지 않으므로 받은 수만큼만 읽는다.
+    private func reports(_ stream: AsyncStream<FocusCompletionReport>, count: Int) async -> [FocusCompletionReport] {
+        var reports: [FocusCompletionReport] = []
+        for await report in stream.prefix(count) {
+            reports.append(report)
+        }
+        return reports
+    }
+
+    @Test(arguments: [
+        (#"{"success": true, "data": {"status": "COMPLETED"}}"#, true),
+        (#"{"success": true, "data": {"status": "ABANDONED"}}"#, false),
+    ])
+    func 서버에_남으면_서버가_완료로_인정했는지_알린다(json: String, accepted: Bool) async throws {
+        let (repository, _) = makeRepository(.json(json))
+        let stream = repository.observeCompletionReports()
+        let session = FocusSession(id: "session-1", targetDurationSeconds: 1500, startedAt: Self.savedAt)
+
+        _ = try await repository.completeSession(session, completion, nil).get()
+
+        let expected = FocusCompletionReport(
+            sessionID: "session-1",
+            actualDurationSeconds: 1500,
+            targetDurationSeconds: 1500,
+            kind: .timerFinished,
+            event: .recorded(accepted: accepted)
+        )
+        #expect(await reports(stream, count: 1) == [expected])
+    }
+
+    @Test func 서버에_닿지_못하면_이유와_기기에_남은_수를_알린다() async throws {
+        store.add(record("session-0"), now: Self.savedAt)
+        let (repository, _) = makeRepository(Self.offline)
+        let stream = repository.observeCompletionReports()
+
+        _ = try await repository.completeSession(Self.session, completion, nil).get()
+
+        let expected = FocusCompletionReport(
+            sessionID: "session-1",
+            actualDurationSeconds: 1500,
+            targetDurationSeconds: nil,
+            kind: .timerFinished,
+            event: .deferred(reason: .offline, pendingCount: 2)
+        )
+        #expect(await reports(stream, count: 1) == [expected])
+    }
+
+    @Test func 동기화는_버린_것과_나중에_보낸_것을_알린다() async throws {
+        let expiredAt = Self.savedAt.addingTimeInterval(-PendingCompletionStore.maxAge)
+        store.add(record("session-old", savedAt: expiredAt), now: expiredAt)
+        store.add(record("session-1"), now: Self.savedAt)
+        now.value = Self.savedAt.addingTimeInterval(600)
+        let (repository, _) = makeRepository(.json(Self.okJSON))
+        let stream = repository.observeCompletionReports()
+
+        try await repository.syncPendingCompletions().get()
+
+        let events = await reports(stream, count: 2).map { [$0.sessionID: $0.event] }
+        #expect(events == [
+            ["session-old": .dropped(.expired)],
+            ["session-1": .synced(accepted: true, delaySeconds: 600)],
+        ])
+    }
+
+    @Test func 서버가_거절한_완료는_버렸다고_알린다() async throws {
+        store.add(record("session-1"), now: Self.savedAt)
+        let (repository, _) = makeRepository(.failure(.httpError(statusCode: 404, message: nil)))
+        let stream = repository.observeCompletionReports()
+
+        _ = await repository.syncPendingCompletions()
+
+        #expect(await reports(stream, count: 1).map(\.event) == [.dropped(.rejected)])
     }
 
     // MARK: - 동기화

@@ -1,16 +1,16 @@
 import Dependencies
 import DependenciesMacros
 
-/// 집중 세션을 기록에 남길 때마다 부른다. 지금 앱 리뷰를 물어도 되는지 답한다.
+/// 집중 세션을 기록에 남길 때마다 부른다. 지금 앱 리뷰를 물어도 되는지, 묻지 않는다면 왜인지 답한다.
 @DependencyClient
 public struct ClaimReviewPromptUseCase: Sendable {
-    /// `true`를 돌려주면 이 버전에서 물은 것으로 남는다. 부른 쪽이 바로 물어야 한다.
+    /// 묻기로 하면(`shouldPrompt`) 이 버전에서 물은 것으로 남는다. 부른 쪽이 바로 물어야 한다.
     /// - Parameter satisfaction: 방금 끝낸 세션에 고른 만족도. 고르지 않았으면 nil이다.
     public var execute:
         @Sendable (
             _ satisfaction: FocusSatisfaction?,
             _ appVersion: String
-        ) async -> Result<Bool, DomainError> = { _, _ in .failure(.unknown) }
+        ) async -> Result<ReviewPromptDecision, DomainError> = { _, _ in .failure(.unknown) }
 }
 
 extension ClaimReviewPromptUseCase {
@@ -39,14 +39,21 @@ extension ClaimReviewPromptUseCase: DependencyKey {
             // 세션은 만족도와 상관없이 센다. 묻지 않을 뿐이다.
             history.completedSessionCount += 1
             // 시스템은 1년에 세 번만 띄워 준다. 좋지 않았던 직후와, 이미 물은 버전에서는 아낀다.
-            let shouldPrompt =
-                history.completedSessionCount >= requiredCompletedSessionCount
-                && satisfaction != .distracted
-                && history.lastPromptedVersion != appVersion
-            if shouldPrompt {
+            let verdict: ReviewPromptDecision.Verdict =
+                if history.completedSessionCount < requiredCompletedSessionCount {
+                    .notEnoughSessions
+                } else if satisfaction == .distracted {
+                    .distracted
+                } else if history.lastPromptedVersion == appVersion {
+                    .alreadyPromptedThisVersion
+                } else {
+                    .prompt
+                }
+            if verdict == .prompt {
                 history.lastPromptedVersion = appVersion
             }
-            return await repository.updateReviewPromptHistory(history).map { shouldPrompt }
+            let decision = ReviewPromptDecision(verdict: verdict, completedSessionCount: history.completedSessionCount)
+            return await repository.updateReviewPromptHistory(history).map { decision }
         }
     )
     public static let testValue = Self()

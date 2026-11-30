@@ -15,6 +15,8 @@ struct PendingCompletionStore: Sendable {
 
         var sessionID: String
         var actualDurationSeconds: Int
+        /// 세션의 목표 시간(초). 이 필드가 생기기 전에 남긴 기록에는 없다.
+        var targetDurationSeconds: Int?
         /// 서버 값: `AUTO` | `MANUAL`
         var completionType: String
         /// 서버 값: `HYPERFOCUS` | `GOOD` | `DISTRACTED`. 고르지 않았으면 없다.

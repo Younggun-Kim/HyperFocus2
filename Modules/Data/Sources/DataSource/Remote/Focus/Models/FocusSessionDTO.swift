@@ -46,6 +46,14 @@ struct CompleteSessionRequestDTO: Encodable, Sendable, Equatable {
     var ambientSound: String?
 }
 
+/// 세션을 끝낸 응답. 서버가 완료로 인정했는지만 본다.
+struct SessionCompletionDTO: Decodable, Sendable, Equatable {
+    /// 서버 값: `COMPLETED` | `ABANDONED`(너무 짧아 완료로 인정하지 않음). 주지 않으면 인정한 것으로 본다.
+    var status: String?
+
+    var isAccepted: Bool { status == nil || status == "COMPLETED" }
+}
+
 struct SessionFeedbackRequestDTO: Encodable, Sendable, Equatable {
     /// 서버 값: `HYPERFOCUS` | `GOOD` | `DISTRACTED`
     let satisfaction: String
@@ -134,6 +142,10 @@ extension FocusSessionCompletion.Kind {
         case .timerFinished: "AUTO"
         case .savedEarly: "MANUAL"
         }
+    }
+
+    init(apiValue: String) {
+        self = apiValue == FocusSessionCompletion.Kind.timerFinished.apiValue ? .timerFinished : .savedEarly
     }
 }
 

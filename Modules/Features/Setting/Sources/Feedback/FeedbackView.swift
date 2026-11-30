@@ -40,6 +40,7 @@ public struct FeedbackView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(white: 0.11).ignoresSafeArea())
         .alert($store.scope(state: \.alert, action: \.alert))
+        .task { store.send(.view(.task)) }
     }
 
     private var sendButton: some View {

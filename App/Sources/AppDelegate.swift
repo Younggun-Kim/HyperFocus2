@@ -31,10 +31,10 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         completionHandler(handle(shortcutItem))
     }
 
-    /// 위젯을 눌렀을 때와 같은 주소로 보낸다.
+    /// 위젯을 눌렀을 때와 같은 길로 시작한다. 어디서 열었는지 남기려고 액션은 따로 둔다.
     private func handle(_ shortcutItem: UIApplicationShortcutItem) -> Bool {
         guard shortcutItem.type == FocusDeepLink.startShortcutType else { return false }
-        HyperFocusApp.store.send(.view(.urlOpened(FocusDeepLink.start.url)))
+        HyperFocusApp.store.send(.view(.quickActionTapped))
         return true
     }
 }

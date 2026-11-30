@@ -1,7 +1,10 @@
 import Domain
 
-/// 화면이 쓰는 필드만 받는다. 서버는 추천 종류(`type`)와 기록 보유 여부도 함께 보낸다.
 struct GoalSuggestionsResponseDTO: Decodable, Sendable, Equatable {
+    /// 서버 값: `PERSONALIZED`(지난 기록에서 뽑음) | `DEFAULT`
+    var type: String?
+    /// 지난 기록이 있는지. 이 필드를 주지 않는 서버도 있다.
+    var hasHistory: Bool?
     let suggestions: [GoalSuggestionDTO]
 }
 
@@ -16,8 +19,11 @@ struct DurationSuggestionDTO: Decodable, Sendable, Equatable {
 }
 
 extension GoalSuggestionsResponseDTO {
-    func toEntity() -> [FocusGoalSuggestion] {
-        suggestions.map { FocusGoalSuggestion(goal: $0.name, durationSeconds: $0.durationSeconds) }
+    func toEntity() -> FocusGoalSuggestions {
+        FocusGoalSuggestions(
+            goals: suggestions.map { FocusGoalSuggestion(goal: $0.name, durationSeconds: $0.durationSeconds) },
+            history: hasHistory.map(FocusHistory.reported) ?? .inferred(type == "PERSONALIZED")
+        )
     }
 }
 

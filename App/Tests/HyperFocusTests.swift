@@ -280,6 +280,7 @@ struct RootFeatureTests {
         await store.receive(\.effect.fetchProfileResponse) {
             $0.isSignInChecked = true
             $0.needsSignInRetry = true
+            $0.launchFailureCount = 1
         }
         #expect(!store.state.isLaunching)
         #expect(fetchCount.value == 0)
@@ -316,6 +317,7 @@ struct RootFeatureTests {
         await store.receive(\.effect.fetchProfileResponse) {
             $0.isSignInChecked = true
             $0.needsSignInRetry = true
+            $0.launchFailureCount = 1
         }
         #expect(!store.state.isLaunching)
         #expect(store.state.profile == nil)
@@ -657,6 +659,187 @@ struct RootFeatureTests {
         #expect(userIDs.value == [nil, Profile.mock.userId])
     }
 
+    // MARK: - 분석 이벤트
+
+    @Test func 다른_탭으로_옮기면_본_탭을_남긴다() async {
+        let events = LockIsolated<[AnalyticsEvent]>([])
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.tabSelected(.timer)))
+        await store.send(.view(.tabSelected(.log)))
+        await store.finish()
+
+        #expect(events.value == [AnalyticsEvent("view_tab", properties: ["tab": "log"])])
+    }
+
+    @Test func 앱을_켜다_실패하면_어디서_몇_번째로_실패했는지_남긴다() async {
+        let events = LockIsolated<[AnalyticsEvent]>([])
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.effect(.checkAppUpdateResponse(.failure(.offline))))
+        await store.send(.effect(.fetchProfileResponse(.failure(.serverUnavailable))))
+        await store.finish()
+
+        #expect(events.value == [
+            AnalyticsEvent("app_launch_blocked", properties: ["stage": "version_check", "reason": "network", "attempt": 1]),
+            AnalyticsEvent("app_launch_blocked", properties: ["stage": "login", "reason": "server_error", "attempt": 2]),
+        ])
+    }
+
+    @Test func 바로_시작해_달라며_앱을_열면_어디서_열었는지_남긴다() async {
+        let events = LockIsolated<[AnalyticsEvent]>([])
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.urlOpened(FocusDeepLink.start.url)))
+        await store.send(.view(.quickActionTapped))
+        // 진행 중인 세션을 보여 달라는 주소는 시작이 아니다.
+        await store.send(.view(.urlOpened(FocusDeepLink.detail.url)))
+        await store.finish()
+
+        #expect(events.value == [
+            AnalyticsEvent("app_launched", properties: ["launch_source": "widget"]),
+            AnalyticsEvent("app_launched", properties: ["launch_source": "quick_action"]),
+        ])
+        #expect(store.state.hasPendingQuickStart)
+    }
+
+    @Test func 세션이_서버_기록에_남으면_완료와_세션의_끝을_한_번만_남긴다() async {
+        let events = LockIsolated<[AnalyticsEvent]>([])
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
+        }
+        store.exhaustivity = .off
+        let report = FocusCompletionReport(
+            sessionID: "session-1",
+            actualDurationSeconds: 1500,
+            targetDurationSeconds: 1500,
+            kind: .timerFinished,
+            event: .recorded(accepted: true)
+        )
+
+        await store.send(.effect(.focusCompletionReported(report)))
+        // 만족도를 골라 다시 끝내면 같은 완료가 한 번 더 온다.
+        await store.send(.effect(.focusCompletionReported(report)))
+        await store.finish()
+
+        #expect(events.value == [
+            AnalyticsEvent(
+                "complete_focus_session",
+                properties: [
+                    "session_id": "session-1",
+                    "finish_type": "natural",
+                    "actual_duration": 1500,
+                    "target_duration": 1500,
+                    "session_type": "solo",
+                ]
+            ),
+            AnalyticsEvent(
+                "end_focus_session",
+                properties: [
+                    "session_id": "session-1",
+                    "end_reason": "completed",
+                    "actual_duration": 1500,
+                    "target_duration": 1500,
+                    "session_type": "solo",
+                ]
+            ),
+        ])
+    }
+
+    @Test func 서버가_완료로_인정하지_않은_세션은_세션의_끝만_남긴다() async {
+        let report = FocusCompletionReport(
+            sessionID: "session-1",
+            actualDurationSeconds: 60,
+            targetDurationSeconds: nil,
+            kind: .savedEarly,
+            event: .recorded(accepted: false)
+        )
+
+        #expect(AnalyticsEvent.focusCompletion(report) == [
+            AnalyticsEvent(
+                "end_focus_session",
+                properties: [
+                    "session_id": "session-1",
+                    "end_reason": "abandoned_by_server",
+                    "actual_duration": 60,
+                    "session_type": "solo",
+                ]
+            ),
+        ])
+    }
+
+    @Test func 기기에_남겼다가_나중에_보낸_완료는_남긴_것과_보낸_것을_따로_남긴다() async {
+        let events = LockIsolated<[AnalyticsEvent]>([])
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
+        }
+        store.exhaustivity = .off
+        var report = FocusCompletionReport(
+            sessionID: "local-1",
+            actualDurationSeconds: 1500,
+            targetDurationSeconds: 1500,
+            kind: .timerFinished,
+            event: .deferred(reason: .offline, pendingCount: 2)
+        )
+
+        await store.send(.effect(.focusCompletionReported(report)))
+        report.event = .synced(accepted: true, delaySeconds: 3600)
+        await store.send(.effect(.focusCompletionReported(report)))
+        await store.finish()
+
+        #expect(events.value.map(\.name) == ["session_complete_deferred", "session_complete_synced", "end_focus_session"])
+        #expect(events.value[0].properties == [
+            "session_id": "local-1",
+            "actual_duration": 1500,
+            "reason": "network",
+            "queued_count": 2,
+            "is_offline": true,
+        ])
+        #expect(events.value[1].properties == [
+            "session_id": "local-1",
+            "actual_duration": 1500,
+            "delay_seconds": 3600,
+            "accepted_by_server": true,
+            "is_offline": true,
+        ])
+    }
+
+    @Test func 버린_완료는_이유를_남긴다() async {
+        let report = FocusCompletionReport(
+            sessionID: "session-1",
+            actualDurationSeconds: 1500,
+            targetDurationSeconds: nil,
+            kind: .timerFinished,
+            event: .dropped(.rejected)
+        )
+
+        #expect(AnalyticsEvent.focusCompletion(report) == [
+            AnalyticsEvent(
+                "session_complete_dropped",
+                properties: ["session_id": "session-1", "actual_duration": 1500, "reason": "gone"]
+            ),
+        ])
+    }
+
     // MARK: - 세션 만료
 
     @Test func 세션이_만료되면_로그아웃처럼_타이머_탭으로_돌아가고_익명_계정을_다시_받는다() async {
@@ -675,6 +858,7 @@ struct RootFeatureTests {
             RootFeature()
         } withDependencies: {
             $0.observeSessionExpiredUseCase.execute = { events }
+            $0.observeFocusCompletionReportsUseCase.execute = { AsyncStream { $0.finish() } }
             $0.checkAppUpdateUseCase.execute = { .success(.upToDate) }
             $0.ensureSignedInUseCase.execute = {
                 signedIn.setValue(true)
@@ -723,6 +907,7 @@ struct RootFeatureTests {
         await store.send(.view(.task))
         await store.receive(\.effect.checkAppUpdateResponse) {
             $0.isUpdateChecked = true
+            $0.launchFailureCount = 1
         }
     }
 
@@ -926,6 +1111,7 @@ private func updateStore(
     } withDependencies: {
         $0.checkAppUpdateUseCase.execute = { result }
         $0.observeSessionExpiredUseCase.execute = { AsyncStream { $0.finish() } }
+        $0.observeFocusCompletionReportsUseCase.execute = { AsyncStream { $0.finish() } }
         $0.openURL = OpenURLEffect { url in
             onOpenURL(url)
             return true

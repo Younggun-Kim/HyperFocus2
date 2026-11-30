@@ -34,7 +34,8 @@ Entity, Repository 포트, UseCase를 두는 모듈. 공통 규칙은 루트 `CL
 - 비즈니스 규칙 위반(예: `FocusSessionError.alreadyRunning`)을 `Result`에 싣는 방법은 첫 사례가 생길 때 정한다.
 - 에러 타입은 `Sendable, Equatable`로 만들어 `TestStore`에서 비교할 수 있게 한다. 사용자 문구는 넣지 않는다.
 - `Result` 대신 `AsyncStream`을 돌려주는 예외는 두 가지다. 이름은 `ObserveXxxUseCase`로 짓는다.
-  - 앱 전역 이벤트: 세션 만료(`ObserveSessionExpiredUseCase`). 일어날 때마다 보낸다.
+  - 앱 전역 이벤트: 세션 만료(`ObserveSessionExpiredUseCase`), 세션 완료에 생긴 일(`ObserveFocusCompletionReportsUseCase`). 일어날 때마다 보낸다.
+    세션 완료는 집중 화면에서도, 동기화에서도 보내진다. 서버가 완료로 인정했는지, 왜 보내지 못했는지처럼 화면이 받는 결과에 없는 것은 `FocusCompletionReport`로 알린다.
   - 구독하는 값: 기기 설정(`ObserveSettingUseCase`). 지금 값을 먼저 보내고, 바뀔 때마다 다시 보낸다. 기기에 남긴 값을 보내므로 실패가 없다. 서버와 맞추는 일은 `Result`를 돌려주는 별도 UseCase(`SyncXxxUseCase`)가 한다.
 
 ## 테스트

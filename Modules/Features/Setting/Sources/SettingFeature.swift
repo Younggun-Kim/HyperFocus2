@@ -1,3 +1,4 @@
+import Analytics
 import ComposableArchitecture
 import Domain
 import Foundation
@@ -60,6 +61,8 @@ public struct SettingFeature {
             /// 화면이 보이는 동안 저장된 설정을 구독한다.
             case task
             case deviceSettingChanged(type: SettingMenuType.DeviceSetting, isOn: Bool)
+            /// Apple 로그인 버튼을 눌렀다. 인증 결과는 `appleSignInCompleted`로 온다.
+            case appleSignInTapped
             case aboutUsTapped(SettingMenuType.AboutUs)
             case appleSignInCompleted(AppleSignInResult)
             case logoutTapped
@@ -73,7 +76,7 @@ public struct SettingFeature {
             /// 기기에 저장된 설정이 바뀌었다. 구독을 시작할 때도 지금 값으로 한 번 온다.
             case settingChanged(AppSetting)
             case updateSettingResponse(Result<Void, DomainError>)
-            case signInResponse(Result<Void, DomainError>)
+            case signInResponse(Result<AppleSignInOutcome, DomainError>)
             case fetchProfileResponse(Result<Profile, DomainError>)
             case withdrawResponse(Result<Void, DomainError>)
         }
@@ -98,6 +101,7 @@ public struct SettingFeature {
     @Dependency(\.fetchProfileUseCase) var fetchProfileUseCase
     @Dependency(\.logoutUseCase) var logoutUseCase
     @Dependency(\.withdrawUseCase) var withdrawUseCase
+    @Dependency(\.analyticsClient) var analyticsClient
 
     public init() {}
 
@@ -116,7 +120,7 @@ public struct SettingFeature {
                 return .none
 
             case .destination(.presented(.alert(.confirmWithdrawal))):
-                return withdraw()
+                return .merge(track(.clickDeleteAccount(confirmed: true)), withdraw())
 
             case .destination, .delegate:
                 return .none
@@ -130,12 +134,18 @@ public struct SettingFeature {
     private func viewAction(_ state: inout State, _ action: Action.ViewAction) -> Effect<Action> {
         switch action {
         case .task:
-            return observeSetting()
+            return .merge(
+                track(.viewSetting(isAppleUser: state.profile?.isAppleUser == true)),
+                observeSetting()
+            )
 
         case let .deviceSettingChanged(type, isOn):
             guard state.setting[type] != isOn else { return .none }
             state.setting[type] = isOn
-            return updateSetting(state.setting)
+            return .merge(track(.changeAppSetting(type, isOn: isOn)), updateSetting(state.setting))
+
+        case .appleSignInTapped:
+            return track(.clickLoginStart)
 
         case let .aboutUsTapped(item):
             if let url = item.url {
@@ -161,11 +171,11 @@ public struct SettingFeature {
             }
 
         case .logoutTapped:
-            return logout()
+            return .merge(track(.clickLogout), logout())
 
         case .withdrawalTapped:
             state.presentAlert(.withdrawalConfirm)
-            return .none
+            return track(.clickDeleteAccount(confirmed: false))
 
         case .toastDismissed:
             state.toast = nil
@@ -207,10 +217,11 @@ public struct SettingFeature {
 
         case let .signInResponse(result):
             switch result {
-            case .success:
+            case let .success(outcome):
                 // 로그인 중 상태를 유지한 채 새 계정의 프로필을 받는다.
                 Logger.setting.info("Apple 로그인 완료")
-                return fetchProfile()
+                // 익명 계정이 Apple 계정이 됐을 때만 전환으로 남긴다.
+                return outcome == .linked ? .merge(track(.convertAccount), fetchProfile()) : fetchProfile()
             case let .failure(error):
                 state.isSigningIn = false
                 state.presentAlert(.appleSignInFailure(error))
@@ -274,6 +285,12 @@ public struct SettingFeature {
             // 서버 요청이 실패해도 이 기기에서는 로그아웃된 것으로 본다.
             _ = await logoutUseCase.execute()
             await send(.delegate(.logout))
+        }
+    }
+
+    private func track(_ event: AnalyticsEvent) -> Effect<Action> {
+        .run { _ in
+            analyticsClient.track(event)
         }
     }
 
