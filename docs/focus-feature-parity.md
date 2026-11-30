@@ -26,7 +26,7 @@
 제외는 원본에 있지만 리팩터링에서는 만들지 않기로 한 항목이다.
 
 > 앱 안의 흐름과, 앱 밖과 이어지는 위젯 · Live Activity · 빠른 시작까지 끝났다.
-> 계측(5-2)도 화면이 있는 이벤트는 모두 보낸다. 푸시 알림, 온보딩, 바디더블링의 이벤트는 그 기능이 생길 때 넣는다.
+> 계측(5-2)도 화면이 있는 이벤트는 모두 보낸다. 온보딩, 바디더블링의 이벤트는 그 기능이 생길 때 넣는다.
 
 ---
 
@@ -154,7 +154,7 @@
 기기에 남은 완료를 먼저 보내고 찾는다. 보내지 못한 완료가 남으면 끝낸 세션이 다시 열릴 수 있어 복원하지 않는다.
 복원한 세션은 타이머를 돌리며 서버에 다시 시작을 알린다(`FocusSessionDetailFeature.State.isRestored`). 원본은 집중 화면에 들어올 때마다 알렸다.
 
-**5-2 메모.** 원본의 이벤트 55종 가운데 41종을 보낸다.
+**5-2 메모.** 원본의 이벤트 55종 가운데 43종을 보낸다.
 
 | 보내는 곳 | 이벤트 |
 | --- | --- |
@@ -164,7 +164,7 @@
 | 기록 | `view_log_dashboard`, `click_log_empty_start` |
 | 설정 · 피드백 | `view_setting`, `change_app_setting`, `click_login_start`, `convert_account`, `click_logout`, `click_delete_account`, `view_feedback_sheet`, `click_feedback_send` |
 | 설문 | `submit_pmf_survey` |
-| App (`RootFeature`) | `view_tab`, `app_launch_blocked`, `app_launched`, `complete_focus_session`, `end_focus_session`(완료), `session_complete_deferred`, `session_complete_synced`, `session_complete_dropped` |
+| App (`RootFeature`) | `view_tab`, `app_launch_blocked`, `app_launched`, `notification_received`, `notification_opened`, `complete_focus_session`, `end_focus_session`(완료), `session_complete_deferred`, `session_complete_synced`, `session_complete_dropped` |
 
 이벤트에 실을 값이 Domain이나 Data 안에만 있던 것은 포트가 그 값을 내주게 바꿨다.
 
@@ -178,7 +178,7 @@
 | `convert_account` | `SignInWithAppleUseCase`가 익명 계정에 연동했는지, 있던 계정으로 로그인했는지 준다(`AppleSignInOutcome`) |
 | `app_launched` | Quick Action을 `quickActionTapped`로 따로 받는다 |
 
-보내지 않는 14종은 그 기능이 아직 없다: 온보딩 5종, 바디더블링 7종, 푸시 알림 2종(`notification_received`, `notification_opened`).
+보내지 않는 12종은 그 기능이 아직 없다: 온보딩 5종, 바디더블링 7종.
 
 원본과 다른 점:
 
@@ -193,7 +193,7 @@
 - `session_complete_dropped`의 `reason`이 `gone`인 것은 서버가 거절한 모든 경우다(없는 세션, 잘못된 값, 이미 끝난 세션).
 - `request_app_review`의 `internal_traffic`은 없다. 내부 빌드에서도 리뷰를 묻는다.
 - `view_log_dashboard`는 화면이 보여서 요약을 받을 때만 남긴다. 계정이 정해졌을 때 미리 받아 두는 것은 남기지 않는다.
-- `app_launched`는 `widget`과 `quick_action`만 남긴다. 원본도 `direct`는 보내지 않았다.
+- `app_launched`는 `widget`, `quick_action`, `notification`을 남긴다. 원본도 `direct`는 보내지 않았다.
 - `start_focus_failed`와 `app_launch_blocked`의 `reason`은 `DomainError`에서 만든다(`analyticsReason`). 4xx는 `http_400`, `http_404`, `http_409`로만 나뉘고, `decoding`은 `unknown`에 들어간다.
 - 계정 식별은 `RootFeature`가 프로필을 받았을 때 한다. 원본은 로그인 UseCase가 했다.
 - 기기 ID(`setDeviceId`)는 맞추지 않는다. 원본은 익명 로그인에 쓴 기기 UUID를 넣었다. 여기서는 그 값이 Data 안에만 있다. SDK가 만든 기기 ID를 쓴다.

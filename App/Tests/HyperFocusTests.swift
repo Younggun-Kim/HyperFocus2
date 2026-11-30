@@ -344,6 +344,7 @@ struct RootFeatureTests {
                 return .failure(.cancelled)
             }
             $0.syncSettingUseCase.execute = { _ in .success(.default) }
+            $0.syncPushTokenUseCase.execute = { .success(()) }
             $0.fetchCurrentFocusSessionUseCase.execute = { .failure(.notFound) }
         }
 
@@ -718,6 +719,76 @@ struct RootFeatureTests {
         #expect(store.state.hasPendingQuickStart)
     }
 
+    @Test func 푸시_알림을_받거나_눌러_열면_알림의_종류와_함께_남긴다() async {
+        let events = LockIsolated<[AnalyticsEvent]>([])
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.notificationReceived(type: "winback")))
+        await store.send(.view(.notificationOpened(type: "winback")))
+        await store.finish()
+
+        #expect(events.value == [
+            AnalyticsEvent("notification_received", properties: ["notification_type": "winback", "is_foreground": true]),
+            AnalyticsEvent("notification_opened", properties: ["notification_type": "winback", "is_foreground": false]),
+            AnalyticsEvent("app_launched", properties: ["launch_source": "notification"]),
+        ])
+    }
+
+    // MARK: - 푸시 알림
+
+    @Test func 시스템이_준_푸시_토큰을_등록한다() async {
+        let registered = LockIsolated<[String]>([])
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.registerPushTokenUseCase.execute = { token in
+                registered.withValue { $0.append(token) }
+                return .failure(.signedOut)
+            }
+        }
+
+        // 로그인 전이라 실패해도 알리지 않는다.
+        await store.send(.view(.pushTokenReceived("abc123")))
+        await store.finish()
+
+        #expect(registered.value == ["abc123"])
+    }
+
+    @Test func 계정이_정해지면_기기의_푸시_토큰을_그_계정으로_다시_등록한다() async {
+        let synced = LockIsolated(0)
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.ignoreAccountPrefetch()
+            $0.syncPushTokenUseCase.execute = {
+                synced.withValue { $0 += 1 }
+                return .success(())
+            }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.effect(.fetchProfileResponse(.success(.mock))))
+        await store.finish()
+
+        #expect(synced.value == 1)
+    }
+
+    @Test func 알림의_종류는_서버가_준_값을_읽고_없으면_unknown이다() {
+        #expect(PushNotification.type(from: ["type": "winback"]) == "winback")
+        #expect(PushNotification.type(from: ["notification_type": "streak"]) == "streak")
+        #expect(PushNotification.type(from: ["aps": ["alert": "Hi"]]) == "unknown")
+        #expect(PushNotification.type(from: ["type": String(repeating: "a", count: 100)]).count == 64)
+    }
+
+    @Test func 푸시_토큰은_16진수_문자열로_바꾼다() {
+        #expect(PushNotification.tokenString(from: Data([0x00, 0x0f, 0xa1, 0xff])) == "000fa1ff")
+    }
+
     @Test func 세션이_서버_기록에_남으면_완료와_세션의_끝을_한_번만_남긴다() async {
         let events = LockIsolated<[AnalyticsEvent]>([])
         let store = TestStore(initialState: RootFeature.State()) {
@@ -993,6 +1064,7 @@ private extension DependencyValues {
         fetchSessionLogDashboardUseCase.execute = { .failure(.cancelled) }
         syncSettingUseCase.execute = { _ in .success(.default) }
         syncFocusCompletionsUseCase.execute = { .success(()) }
+        syncPushTokenUseCase.execute = { .success(()) }
         fetchCurrentFocusSessionUseCase.execute = { .failure(.notFound) }
     }
 }
