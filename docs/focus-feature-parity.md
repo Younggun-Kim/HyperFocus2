@@ -5,23 +5,23 @@
 | | 저장소 | 기준 커밋 | 살펴본 범위 |
 | --- | --- | --- | --- |
 | 원본 | `../HyperFocus` | `eb4d0d7` (2026-11-27) | `Features/FocusFeature`, `FocusUseCase`, `AppFeature`·`MainFeature`의 Focus 연결부 |
-| 리팩터링 | 이 저장소 | `fae0235` (2026-11-30) | `Modules/Features/FocusTimer`, Domain·Data의 Focus 코드, `App/Sources/RootFeature.swift` |
+| 리팩터링 | 이 저장소 | `ff48c33` (2026-11-30) | `Modules/Features/FocusTimer`, Domain·Data의 Focus 코드, `App/Sources/RootFeature.swift` |
 
 혼자 하는 집중 세션만 다룬다. BodyDoubling, 온보딩, 기록 탭, 설정은 범위 밖이다.
 코드를 읽어 대조했고, 앱을 실행해 확인하지는 않았다.
 
 ## 요약
 
-**47개 중 38개 구현, 1개 부분 구현, 7개 미구현, 1개 제외.**
+**47개 중 39개 구현, 1개 부분 구현, 6개 미구현, 1개 제외.**
 
 | 영역 | 전체 | ✅ 구현 | 🟡 부분 | ❌ 미구현 | ➖ 제외 |
 | --- | :-: | :-: | :-: | :-: | :-: |
 | 1. 집중 홈 | 14 | 11 | 1 | 2 | 0 |
 | 2. 집중 화면 (타이머) | 12 | 11 | 0 | 0 | 1 |
-| 3. 세션 끝내기 | 11 | 10 | 0 | 1 | 0 |
+| 3. 세션 끝내기 | 11 | 11 | 0 | 0 | 0 |
 | 4. 휴식 | 4 | 4 | 0 | 0 | 0 |
 | 5. 앱·시스템 연동 | 6 | 2 | 0 | 4 | 0 |
-| **합계** | **47** | **38** | **1** | **7** | **1** |
+| **합계** | **47** | **39** | **1** | **6** | **1** |
 
 제외는 원본에 있지만 리팩터링에서는 만들지 않기로 한 항목이다.
 
@@ -33,7 +33,6 @@
 | 덩어리 | 포함 항목 | 새로 필요한 것 |
 | --- | --- | --- |
 | 시작할 때 남은 세션 이어받기 | 1-10 | 없음. 앱을 켤 때는 이미 이어받는다(5-1). 원본과 결과가 같아 꼭 필요하지는 않다 |
-| 포기 토스트 | 3-6 | 없음. 집중 화면의 `abandoned` delegate에 이유를 실어 보내면 된다 |
 | 위젯·Live Activity | 5-3, 5-4, 5-5 | 위젯 타깃, App Group, 딥링크 |
 | 오프라인 시작 | 1-11 | 기기에서 만든 세션과 나중에 서버에 만드는 동기화 |
 | PMF 설문 | 1-13 | Survey API·Repository |
@@ -90,7 +89,7 @@
 | 3-3 | Finish Session → 완료와 만족도를 서버에 기록 | ✅ | `CompleteFocusSessionUseCase` |
 | 3-4 | 서버에 닿지 못하면 기기에 남기고 나중에 전송 | ✅ | `FocusCompletionSynchronizer`, `PendingCompletionStore` |
 | 3-5 | 그만두는 이유 시트 → 세션 포기 | ✅ | `AbandonReasonSheet`, `AbandonFocusSessionUseCase` |
-| 3-6 | 포기한 뒤 홈에서 이유에 맞는 토스트 | ❌ | 홈으로 돌아가기만 한다. `abandoned` delegate가 이유를 싣지 않는다 |
+| 3-6 | 포기한 뒤 홈에서 이유에 맞는 토스트 | ✅ | `delegate(.abandoned(reason))` → `FocusHomeFeature.sessionEnded`. 원본처럼 고른 이유의 문구를 그대로 띄운다 |
 | 3-7 | 공유 카드 (`ShareLink`) | ✅ | `FocusShareCard`, `ShareCardContent` |
 | 3-8 | 완료 시트의 "5분 휴식" 버튼 | ✅ | `restTapped` → `delegate(.restRequested)` |
 | 3-9 | 완료 시트에서 피드백 보내기 | ✅ | `delegate(.feedbackRequested)` → `RootFeature`가 Setting의 피드백 화면을 띄우고 `feedbackEnded`로 알린다 |
@@ -143,6 +142,5 @@
 
 ## 제안하는 순서
 
-1. **포기 토스트 (3-6).** delegate에 이유를 싣고 홈에서 문구를 고르면 끝난다.
-2. **위젯 · Live Activity (5-3 ~ 5-5).** 타깃과 App Group 설정이 먼저 필요하다.
-3. **나머지.** PMF 설문, 오프라인 시작, 계측. 계측은 분석 도구를 먼저 정해야 한다.
+1. **위젯 · Live Activity (5-3 ~ 5-5).** 타깃과 App Group 설정이 먼저 필요하다.
+2. **나머지.** PMF 설문, 오프라인 시작, 계측. 계측은 분석 도구를 먼저 정해야 한다.
