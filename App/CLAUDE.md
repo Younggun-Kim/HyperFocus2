@@ -9,6 +9,7 @@
 - 메인 위를 덮는 집중 흐름(집중 화면 → 휴식 화면)은 `RootFeature.Focus` 하나로 띄운다. 덮개를 둘로 나누면 하나를 닫으며 다른 하나를 띄울 때 순서가 꼬인다. 집중 화면이 요청한 피드백 화면은 그 덮개 위에 시트로 띄운다.
 - 세션 만료는 `RootFeature`가 `ObserveSessionExpiredUseCase`의 `AsyncStream`을 `.task`에서 구독해서 로그아웃과 같은 흐름(계정 비우기 → 타이머 탭 → 익명 로그인)으로 보낸다. 개별 Feature에서 처리하지 않는다.
 - 로컬 우선 데이터의 동기화 시점은 `RootFeature`가 정한다. 지금은 기기 설정을 프로필을 받았을 때(로그인 직후, 계정이 바뀐 뒤)와 로그인된 채로 앱이 다시 활성화될 때 `SyncSettingUseCase`로 맞춘다. 결과는 기다리지 않는다. 서버에 보내지 못한 집중 세션 완료도 같은 시점에 `SyncFocusCompletionsUseCase`로 보낸다.
+- 세션 도중 앱이 꺼졌을 때의 복원도 `RootFeature`가 한다. 앱을 켠 뒤 처음 프로필을 받았을 때 한 번 `FetchCurrentFocusSessionUseCase`로 찾고, 있으면 `RootFeature.Focus`로 띄운다. 응답을 기다리며 메인 진입을 막지 않는다.
 
 ## 설정과 비밀값
 

@@ -218,6 +218,7 @@ struct RootFeatureTests {
         await store.receive(\.effect.fetchProfileResponse) {
             $0.isSignInChecked = true
             $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
         }
         await store.receiveLogPrefetch()
         #expect(store.state.isLaunching)
@@ -246,6 +247,7 @@ struct RootFeatureTests {
         await store.receive(\.effect.fetchProfileResponse) {
             $0.isSignInChecked = true
             $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
         }
         await store.receiveLogPrefetch()
         #expect(!store.state.isLaunching)
@@ -281,6 +283,7 @@ struct RootFeatureTests {
         }
         await store.receive(\.effect.fetchProfileResponse) {
             $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
         }
         await store.receiveLogPrefetch()
         #expect(results.isEmpty)
@@ -316,6 +319,7 @@ struct RootFeatureTests {
         }
         await store.receive(\.effect.fetchProfileResponse) {
             $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
         }
         await store.receiveLogPrefetch()
     }
@@ -332,17 +336,95 @@ struct RootFeatureTests {
                 return .failure(.cancelled)
             }
             $0.syncSettingUseCase.execute = { _ in .success(.default) }
-            $0.syncFocusCompletionsUseCase.execute = { .success(()) }
+            $0.fetchCurrentFocusSessionUseCase.execute = { .failure(.notFound) }
         }
 
         await store.send(.view(.onAppear))
         await store.receive(\.effect.fetchProfileResponse) {
             $0.isSignInChecked = true
             $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
         }
         await store.receiveLogPrefetch()
         // 기록 탭을 열지 않았는데도 요청이 나갔다.
         #expect(fetchCount.value == 1)
+    }
+
+    // MARK: - 세션 복원
+
+    @Test func 앱을_켜고_프로필을_받으면_하던_집중_세션의_화면을_띄운다() async {
+        let store = TestStore(initialState: .updateChecked) {
+            RootFeature()
+        } withDependencies: {
+            $0.ensureSignedInUseCase.execute = { .success(()) }
+            $0.ignoreAccountPrefetch()
+            $0.fetchProfileUseCase.execute = { .success(.mock) }
+            $0.fetchCurrentFocusSessionUseCase.execute = { .success(.focusMock) }
+        }
+
+        await store.send(.view(.onAppear))
+        await store.receive(\.effect.fetchProfileResponse) {
+            $0.isSignInChecked = true
+            $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
+        }
+        // 기록 요약 응답과 순서가 정해져 있지 않아 복원만 본다.
+        store.exhaustivity = .off
+        await store.receive(\.effect.focusSessionRestored) {
+            $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock, isRestored: true))
+        }
+    }
+
+    @Test func 이미_찾아봤으면_프로필을_다시_받아도_세션을_찾지_않고_남은_완료만_보낸다() async {
+        let fetched = LockIsolated(0)
+        let synced = LockIsolated(0)
+        var state = RootFeature.State.updateChecked
+        state.isFocusRestoreChecked = true
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        } withDependencies: {
+            $0.ignoreAccountPrefetch()
+            $0.fetchCurrentFocusSessionUseCase.execute = {
+                fetched.withValue { $0 += 1 }
+                return .success(.focusMock)
+            }
+            $0.syncFocusCompletionsUseCase.execute = {
+                synced.withValue { $0 += 1 }
+                return .success(())
+            }
+        }
+
+        await store.send(.effect(.fetchProfileResponse(.success(.mock)))) {
+            $0.isSignInChecked = true
+            $0.$profile.withLock { $0 = .mock }
+        }
+        await store.receiveLogPrefetch()
+        await store.finish()
+
+        #expect(fetched.value == 0)
+        #expect(synced.value == 1)
+    }
+
+    @Test func 찾는_사이_새_세션을_시작했으면_그_집중_화면을_그대로_둔다() async {
+        let store = TestStore(initialState: focusingState) {
+            RootFeature()
+        }
+        let stale = FocusSession(id: "stale", targetDurationSeconds: 300, startedAt: Date(timeIntervalSince1970: 0))
+
+        await store.send(.effect(.focusSessionRestored(stale)))
+    }
+
+    @Test func 기록_탭을_보고_있어도_하던_세션을_찾으면_타이머_탭으로_옮겨_띄운다() async {
+        var state = RootFeature.State()
+        state.selectedTab = .log
+        let store = TestStore(initialState: state) {
+            RootFeature()
+        }
+
+        await store.send(.effect(.focusSessionRestored(.focusMock))) {
+            $0.selectedTab = .timer
+            $0.focus = .session(FocusSessionDetailFeature.State(session: .focusMock, isRestored: true))
+        }
     }
 
     // MARK: - 설정 동기화
@@ -365,6 +447,7 @@ struct RootFeatureTests {
         await store.receive(\.effect.fetchProfileResponse) {
             $0.isSignInChecked = true
             $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
         }
         await store.receiveLogPrefetch()
         #expect(synced.value == [Profile.mock.userId])
@@ -434,6 +517,7 @@ struct RootFeatureTests {
         await store.send(.logPath(.element(id: 0, action: .setting(.delegate(.accountChanged(nil))))))
         await store.receive(\.effect.fetchProfileResponse) {
             $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
         }
         await store.receiveLogPrefetch()
     }
@@ -475,6 +559,7 @@ struct RootFeatureTests {
         }
         await store.receive(\.effect.fetchProfileResponse) {
             $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
         }
         await store.receiveLogPrefetch()
         #expect(signedIn.value)
@@ -520,6 +605,7 @@ struct RootFeatureTests {
         allowSignIn.yield()
         await store.receive(\.effect.fetchProfileResponse) {
             $0.$profile.withLock { $0 = .mock }
+            $0.isFocusRestoreChecked = true
         }
         await store.receiveLogPrefetch()
         #expect(signedIn.value)
@@ -630,6 +716,7 @@ private extension DependencyValues {
         fetchSessionLogDashboardUseCase.execute = { .failure(.cancelled) }
         syncSettingUseCase.execute = { _ in .success(.default) }
         syncFocusCompletionsUseCase.execute = { .success(()) }
+        fetchCurrentFocusSessionUseCase.execute = { .failure(.notFound) }
     }
 }
 

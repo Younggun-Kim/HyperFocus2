@@ -114,6 +114,41 @@ struct FocusSessionDetailFeatureTests {
         #expect(paused.value == "session-1")
     }
 
+    @Test func 이어받은_세션은_남은_시간부터_돌고_서버에_다시_시작을_알린다() async {
+        let resumed = LockIsolated<[FocusSession.ID]>([])
+        var session = Fixture.session
+        session.actualDurationSeconds = 100
+        let store = makeStore(initialState: FocusSessionDetailFeature.State(session: session, isRestored: true)) {
+            $0.resumeFocusSessionUseCase.execute = { id in
+                resumed.withValue { $0.append(id) }
+                return .success(())
+            }
+        }
+
+        await store.send(.view(.task)) {
+            $0.endDate = Fixture.startedAt.addingTimeInterval(200)
+        }
+        await store.receive(\.effect.soundsResponse)
+        #expect(resumed.value == [session.id])
+
+        await store.send(.view(.pauseTapped)) {
+            $0.endDate = nil
+        }
+        await store.finish()
+    }
+
+    @Test func 이어받은_세션에_남은_시간이_없으면_알리지_않고_완료_시트를_띄운다() async {
+        var session = Fixture.session
+        session.actualDurationSeconds = 300
+        let store = makeStore(initialState: FocusSessionDetailFeature.State(session: session, isRestored: true))
+
+        await store.send(.view(.task)) {
+            $0.sheet = .completed
+        }
+        await store.receive(\.effect.soundsResponse)
+        await store.finish()
+    }
+
     @Test func 서버에_알리지_못해도_타이머는_다시_돈다() async {
         let store = makeStore(initialState: pausedState(elapsed: 10)) {
             $0.resumeFocusSessionUseCase.execute = { _ in .failure(.offline) }

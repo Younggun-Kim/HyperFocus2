@@ -54,6 +54,8 @@ struct RootFeature {
         var isUpdateChecked = false
         /// 서버가 권하거나 요구한 업데이트. 스플래시가 끝나면 알림으로 띄운다.
         var pendingUpdate: AppUpdate?
+        /// 앱을 켠 뒤 진행 중인 집중 세션을 찾아봤다. 켤 때 한 번만 찾는다.
+        var isFocusRestoreChecked = false
         @Presents var alert: AlertState<Alert>?
         /// 진행 중인 집중 화면이나 휴식 화면. 있는 동안 메인 위를 덮는다.
         @Presents var focus: Focus.State?
@@ -103,6 +105,8 @@ struct RootFeature {
             case checkAppUpdateResponse(Result<AppUpdate, DomainError>)
             /// refresh token이 거절돼 토큰이 지워졌다.
             case sessionExpired
+            /// 앱이 꺼지기 전에 하던 집중 세션을 찾았다.
+            case focusSessionRestored(FocusSession)
         }
     }
 
@@ -112,6 +116,7 @@ struct RootFeature {
     @Dependency(\.checkAppUpdateUseCase) var checkAppUpdateUseCase
     @Dependency(\.syncSettingUseCase) var syncSettingUseCase
     @Dependency(\.syncFocusCompletionsUseCase) var syncFocusCompletionsUseCase
+    @Dependency(\.fetchCurrentFocusSessionUseCase) var fetchCurrentFocusSessionUseCase
     @Dependency(\.openURL) var openURL
 
     /// 서버가 스토어 주소를 주지 않았을 때 여는 App Store 페이지. 환경과 상관없이 같다.
@@ -256,7 +261,10 @@ struct RootFeature {
             switch result {
             case let .success(profile):
                 state.$profile.withLock { $0 = profile }
-                return accountReady(profile)
+                // 세션 도중 앱이 꺼졌으면 집중 화면으로 돌아간다. 계정이 바뀔 때마다 찾지는 않는다.
+                let restoresFocus = !state.isFocusRestoreChecked
+                state.isFocusRestoreChecked = true
+                return accountReady(profile, restoresFocus: restoresFocus)
             case .failure:
                 state.needsSignInRetry = true
                 return .none
@@ -278,6 +286,13 @@ struct RootFeature {
             // 로그아웃과 같은 흐름이다. 보던 계정 화면을 닫고 익명 계정으로 다시 시작한다.
             state.resetForLogout()
             return ensureSignedIn()
+
+        case let .focusSessionRestored(session):
+            // 응답을 기다리는 사이 새 세션을 시작했으면 그 화면을 그대로 둔다.
+            guard state.focus == nil else { return .none }
+            state.selectedTab = .timer
+            state.focus = .session(FocusSessionDetailFeature.State(session: session, isRestored: true))
+            return .none
         }
     }
 
@@ -302,13 +317,22 @@ struct RootFeature {
     }
 
     /// 계정이 정해지면 그 계정의 데이터를 맞춰 둔다.
-    private func accountReady(_ profile: Profile) -> Effect<Action> {
+    private func accountReady(_ profile: Profile, restoresFocus: Bool = false) -> Effect<Action> {
         .merge(
             // 기록 탭을 처음 열 때 빈 화면이 보이지 않게 미리 받아 둔다.
             .send(.log(.prefetch)),
             syncSetting(profile),
-            syncFocusCompletions()
+            // 진행 중인 세션을 찾을 때는 남은 완료도 함께 보내므로 따로 보내지 않는다.
+            restoresFocus ? restoreFocusSession() : syncFocusCompletions()
         )
+    }
+
+    /// 진행 중인 세션이 없거나 찾지 못하면 아무 일도 하지 않는다. 홈에서 그대로 새로 시작할 수 있다.
+    private func restoreFocusSession() -> Effect<Action> {
+        .run { send in
+            guard case let .success(session) = await fetchCurrentFocusSessionUseCase.execute() else { return }
+            await send(.effect(.focusSessionRestored(session)))
+        }
     }
 
     /// 결과는 기다리지 않는다. 보내지 못한 것은 기기에 남아 다음 활성화 때 다시 보낸다.
