@@ -24,7 +24,9 @@ public struct FocusHomeFeature {
         /// 이 화면에서 시작한 세션. 있는 동안 다시 시작하지 않는다.
         /// 새로 시작하면 서버가 이 세션을 끝내지 못한 세션으로 보고 정리하기 때문이다.
         var startedSession: FocusSession?
+        /// 값이 바뀔 때마다 뷰가 진동한다. 설정에서 햅틱을 껐으면 바꾸지 않는다.
         var startHapticAccessory: Bool = false
+        var setting = AppSetting.default
         /// 되찾을지 묻고 있는 지난 세션
         var claimable: FocusSession?
         /// 되찾았거나 "되찾지 않기"로 닫은 세션. 화면이 다시 보여도 같은 세션을 또 묻지 않는다.
@@ -69,6 +71,7 @@ public struct FocusHomeFeature {
             case claimableResponse(Result<[FocusSession], DomainError>)
             case startResponse(Result<FocusSession, DomainError>)
             case claimResponse(FocusSession.ID, Result<Void, DomainError>)
+            case settingChanged(AppSetting)
         }
 
         @CasePathable
@@ -93,10 +96,12 @@ public struct FocusHomeFeature {
     @Dependency(\.fetchClaimableSessionsUseCase) var fetchClaimableSessionsUseCase
     @Dependency(\.startFocusSessionUseCase) var startFocusSessionUseCase
     @Dependency(\.claimFocusSessionUseCase) var claimFocusSessionUseCase
+    @Dependency(\.observeSettingUseCase) var observeSettingUseCase
 
     enum CancelID {
         case fetchSuggestions
         case fetchClaimable
+        case observeSetting
     }
 
     public init() {}
@@ -153,7 +158,7 @@ public struct FocusHomeFeature {
     private func viewAction(_ state: inout State, _ action: Action.ViewAction) -> Effect<Action> {
         switch action {
         case .task:
-            return .merge(fetchSuggestions(), fetchClaimable())
+            return .merge(fetchSuggestions(), fetchClaimable(), observeSetting())
 
         case let .goalChanged(goal):
             changeGoal(&state, to: goal)
@@ -168,7 +173,9 @@ public struct FocusHomeFeature {
             return .none
 
         case .startTapped:
-            state.startHapticAccessory.toggle()
+            if state.setting.hapticEnabled {
+                state.startHapticAccessory.toggle()
+            }
             return startSession(&state)
 
         case .claimSaveTapped:
@@ -268,6 +275,10 @@ public struct FocusHomeFeature {
             state.handledClaimIDs.remove(id)
             state.toast = error.failureMessage
             return .none
+
+        case let .settingChanged(setting):
+            state.setting = setting
+            return .none
         }
     }
 
@@ -295,6 +306,15 @@ public struct FocusHomeFeature {
             await send(.effect(.claimableResponse(fetchClaimableSessionsUseCase.execute())))
         }
         .cancellable(id: CancelID.fetchClaimable, cancelInFlight: true)
+    }
+
+    private func observeSetting() -> Effect<Action> {
+        .run { send in
+            for await setting in observeSettingUseCase.execute() {
+                await send(.effect(.settingChanged(setting)))
+            }
+        }
+        .cancellable(id: CancelID.observeSetting, cancelInFlight: true)
     }
 
     private func claim(_ session: FocusSession) -> Effect<Action> {
