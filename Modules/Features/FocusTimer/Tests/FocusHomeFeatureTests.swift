@@ -185,6 +185,7 @@ struct FocusHomeFeatureTests {
         }
 
         await store.send(.view(.startTapped)) {
+            $0.startHapticAccessory = true
             $0.isStarting = true
         }
         await store.receive(\.effect.startResponse.success) {
@@ -283,7 +284,9 @@ struct FocusHomeFeatureTests {
         state.isStarting = true
         let store = makeStore(initialState: state)
 
-        await store.send(.view(.startTapped))
+        await store.send(.view(.startTapped)) {
+            $0.startHapticAccessory = true
+        }
     }
 
     @Test func 이미_시작한_세션이_있으면_다시_시작하지_않고_알린다() async {
@@ -292,6 +295,7 @@ struct FocusHomeFeatureTests {
         let store = makeStore(initialState: state)
 
         await store.send(.view(.startTapped)) {
+            $0.startHapticAccessory = true
             $0.toast = "Your focus session has already started."
         }
     }
@@ -300,6 +304,7 @@ struct FocusHomeFeatureTests {
         let store = makeStore()
 
         await store.send(.view(.startTapped)) {
+            $0.startHapticAccessory = true
             $0.toast = "Please select a focus time."
         }
     }
@@ -310,6 +315,7 @@ struct FocusHomeFeatureTests {
         }
 
         await store.send(.view(.startTapped)) {
+            $0.startHapticAccessory = true
             $0.isStarting = true
         }
         await store.receive(\.effect.startResponse.failure) {
@@ -324,6 +330,7 @@ struct FocusHomeFeatureTests {
         }
 
         await store.send(.view(.startTapped)) {
+            $0.startHapticAccessory = true
             $0.isStarting = true
         }
         await store.receive(\.effect.startResponse.failure) {
