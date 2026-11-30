@@ -34,6 +34,7 @@ struct FocusHomeFeatureTests {
         } withDependencies: {
             $0.fetchFocusSuggestionsUseCase.execute = { .success(Fixture.suggestions) }
             $0.fetchClaimableSessionsUseCase.execute = { .success([]) }
+            $0.observeSettingUseCase.execute = { AsyncStream { $0.finish() } }
             dependencies(&$0)
         }
     }
@@ -362,6 +363,42 @@ struct FocusHomeFeatureTests {
         await store.receive(\.effect.startResponse.failure) {
             $0.isStarting = false
         }
+    }
+
+    // MARK: - 햅틱
+
+    @Test func 화면이_보이면_설정을_구독한다() async {
+        let haptic = AppSetting(soundEnabled: true, hapticEnabled: false, alarmEnabled: true)
+        let store = makeStore(initialState: loadedState) {
+            $0.observeSettingUseCase.execute = {
+                AsyncStream {
+                    $0.yield(haptic)
+                    $0.finish()
+                }
+            }
+        }
+
+        await loadHome(store)
+
+        #expect(store.state.setting == haptic)
+    }
+
+    @Test func 햅틱을_껐으면_시작해도_진동하지_않는다() async {
+        var state = loadedState
+        state.setting.hapticEnabled = false
+        let store = makeStore(initialState: state) {
+            $0.startFocusSessionUseCase.execute = { _ in .success(Fixture.session) }
+        }
+
+        // `startHapticAccessory`가 바뀌지 않는다.
+        await store.send(.view(.startTapped)) {
+            $0.isStarting = true
+        }
+        await store.receive(\.effect.startResponse.success) {
+            $0.isStarting = false
+            $0.startedSession = Fixture.session
+        }
+        await store.receive(\.delegate.sessionStarted)
     }
 
     // MARK: - 되찾기
