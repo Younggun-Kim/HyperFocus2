@@ -144,8 +144,10 @@ struct FocusSessionDetailFeatureTests {
 
         await store.send(.view(.task)) {
             $0.sheet = .completed
+            $0.hasReportedTimerFinish = true
         }
         await store.receive(\.effect.soundsResponse)
+        await store.receive(\.effect.timerFinishReportResponse)
         await store.finish()
     }
 
@@ -180,7 +182,9 @@ struct FocusSessionDetailFeatureTests {
             $0.remainingSeconds = 0
             $0.endDate = nil
             $0.sheet = .completed
+            $0.hasReportedTimerFinish = true
         }
+        await store.receive(\.effect.timerFinishReportResponse)
     }
 
     @Test func 뒤에_있다_돌아오면_지난_시간만큼_줄어든다() async {
@@ -200,7 +204,9 @@ struct FocusSessionDetailFeatureTests {
             $0.remainingSeconds = 0
             $0.endDate = nil
             $0.sheet = .completed
+            $0.hasReportedTimerFinish = true
         }
+        await store.receive(\.effect.timerFinishReportResponse)
     }
 
     @Test func 타이머가_도는_중에_뒤로_가면_집중한_시간을_남긴다() async {
@@ -297,13 +303,137 @@ struct FocusSessionDetailFeatureTests {
 
         await store.send(.view(.checkTapped)) {
             $0.sheet = .completed
+            $0.hasReportedTimerFinish = true
         }
+        await store.receive(\.effect.timerFinishReportResponse)
         await store.send(.view(.sheetDismissed)) {
             $0.sheet = nil
         }
+        // 완주는 한 번만 보고한다.
         await store.send(.view(.playTapped)) {
             $0.sheet = .completed
         }
+    }
+
+    // MARK: - 시간이 다 되면 완주 보고
+
+    @Test func 시간이_다_되면_완료_시트를_누르지_않아도_완주를_보고한다() async {
+        let received = LockIsolated<[(String, FocusSessionCompletion)]>([])
+        let store = makeStore(initialState: runningState()) {
+            $0.completeFocusSessionUseCase.execute = { id, completion in
+                received.withValue { $0.append((id, completion)) }
+                return .success(.recorded)
+            }
+        }
+
+        now.withValue { $0.addTimeInterval(300) }
+        await store.send(.effect(.timerTicked)) {
+            $0.remainingSeconds = 0
+            $0.endDate = nil
+            $0.sheet = .completed
+            $0.hasReportedTimerFinish = true
+        }
+        await store.receive(\.effect.timerFinishReportResponse) {
+            $0.isRecorded = true
+        }
+
+        #expect(received.value.count == 1)
+        #expect(received.value.first?.0 == "session-1")
+        #expect(received.value.first?.1 == FocusSessionCompletion(actualDurationSeconds: 300, kind: .timerFinished))
+    }
+
+    @Test func 집중한_시간이_없으면_완주를_보고하지_않는다() async {
+        var session = Fixture.session
+        session.targetDurationSeconds = nil
+        let reported = LockIsolated(false)
+        let store = makeStore(initialState: FocusSessionDetailFeature.State(session: session)) {
+            $0.completeFocusSessionUseCase.execute = { _, _ in
+                reported.setValue(true)
+                return .success(.recorded)
+            }
+        }
+
+        await store.send(.view(.task)) {
+            $0.sheet = .completed
+        }
+        await store.receive(\.effect.soundsResponse)
+        await store.finish()
+
+        #expect(!reported.value)
+    }
+
+    @Test func 보고가_기록에_남았으면_만족도_없이_끝낼_때_다시_보내지_않는다() async {
+        var state = pausedState(elapsed: 300)
+        state.sheet = .completed
+        state.hasReportedTimerFinish = true
+        state.isRecorded = true
+        let sent = LockIsolated(false)
+        let store = makeStore(initialState: state) {
+            $0.completeFocusSessionUseCase.execute = { _, _ in
+                sent.setValue(true)
+                return .success(.recorded)
+            }
+        }
+
+        await store.send(.view(.finishTapped)) {
+            $0.isEnding = true
+            $0.sheet = nil
+        }
+        await store.receive(\.effect.completeResponse)
+        await store.receive(\.delegate.completed, .recorded)
+
+        #expect(!sent.value)
+    }
+
+    @Test func 보고가_기록에_남은_뒤_만족도를_골랐으면_다시_보내고_닿지_못해도_기록된_것으로_끝낸다() async {
+        var state = pausedState(elapsed: 300)
+        state.sheet = .completed
+        state.hasReportedTimerFinish = true
+        state.isRecorded = true
+        state.satisfaction = .good
+        let received = LockIsolated<FocusSessionCompletion?>(nil)
+        let store = makeStore(initialState: state) {
+            $0.completeFocusSessionUseCase.execute = { _, completion in
+                received.setValue(completion)
+                return .success(.savedOnDevice)
+            }
+        }
+
+        await store.send(.view(.finishTapped)) {
+            $0.isEnding = true
+            $0.sheet = nil
+        }
+        await store.receive(\.effect.completeResponse)
+        await store.receive(\.delegate.completed, .recorded)
+
+        let expected = FocusSessionCompletion(actualDurationSeconds: 300, kind: .timerFinished, satisfaction: .good)
+        #expect(received.value == expected)
+    }
+
+    @Test func 보고가_기기에만_남았으면_끝낼_때_다시_보낸다() async {
+        let outcomes = LockIsolated<[FocusCompletionOutcome]>([.savedOnDevice, .recorded])
+        let store = makeStore(initialState: runningState()) {
+            $0.completeFocusSessionUseCase.execute = { _, _ in
+                .success(outcomes.withValue { $0.removeFirst() })
+            }
+        }
+
+        now.withValue { $0.addTimeInterval(300) }
+        await store.send(.effect(.timerTicked)) {
+            $0.remainingSeconds = 0
+            $0.endDate = nil
+            $0.sheet = .completed
+            $0.hasReportedTimerFinish = true
+        }
+        await store.receive(\.effect.timerFinishReportResponse)
+
+        await store.send(.view(.finishTapped)) {
+            $0.isEnding = true
+            $0.sheet = nil
+        }
+        await store.receive(\.effect.completeResponse)
+        await store.receive(\.delegate.completed, .recorded)
+        #expect(outcomes.value.isEmpty)
     }
 
     // MARK: - 기록에 남기기

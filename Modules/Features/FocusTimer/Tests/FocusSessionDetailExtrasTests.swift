@@ -306,7 +306,9 @@ struct FocusSessionDetailExtrasTests {
             $0.remainingSeconds = 0
             $0.endDate = nil
             $0.sheet = .completed
+            $0.hasReportedTimerFinish = true
         }
+        await store.receive(\.effect.timerFinishReportResponse)
         await store.finish()
 
         #expect(audio.value == ["stopBackground", "playAlarm:beep.mp3"])
@@ -322,7 +324,9 @@ struct FocusSessionDetailExtrasTests {
             $0.remainingSeconds = 0
             $0.endDate = nil
             $0.sheet = .completed
+            $0.hasReportedTimerFinish = true
         }
+        await store.receive(\.effect.timerFinishReportResponse)
         await store.finish()
 
         #expect(audio.value == ["stopBackground"])

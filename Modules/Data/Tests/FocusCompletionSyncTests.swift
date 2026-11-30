@@ -177,6 +177,17 @@ struct FocusCompletionSyncTests {
         #expect(store.load() == [record(satisfaction: "GOOD")])
     }
 
+    @Test func 보내는_동안_새_값으로_바뀐_완료는_지우지_않는다() {
+        store.add(record(), now: Self.savedAt)
+        store.add(record(satisfaction: "GOOD"), now: Self.savedAt)
+
+        store.remove(record())
+        #expect(store.load() == [record(satisfaction: "GOOD")])
+
+        store.remove(record(satisfaction: "GOOD"))
+        #expect(store.load().isEmpty)
+    }
+
     @Test func 넘치면_오래된_것부터_버린다() {
         for index in 0...PendingCompletionStore.maxCount {
             store.add(record("session-\(index)"), now: Self.savedAt)

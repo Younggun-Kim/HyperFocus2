@@ -27,6 +27,10 @@ public struct FocusSessionDetailFeature {
         var satisfaction: FocusSatisfaction?
         /// 끝내는 요청의 응답을 기다리는 중이다. 그동안 타이머와 버튼을 받지 않는다.
         var isEnding = false
+        /// 시간이 다 돼 완주를 알아서 보고했다. 한 번만 보낸다.
+        var hasReportedTimerFinish = false
+        /// 그 보고가 서버 기록에 남았다. 완료 시트에서는 만족도를 골랐을 때만 다시 보낸다.
+        var isRecorded = false
         /// 화면 아래에 잠깐 띄우는 안내. 뷰가 시간이 지나면 `toastDismissed`로 지운다.
         var toast: String?
         @Presents var alert: AlertState<Alert>?
@@ -136,6 +140,8 @@ public struct FocusSessionDetailFeature {
             case soundFileResponse(FocusSound, Result<URL, DomainError>)
             case soundPlaybackFailed
             case milestoneResponse(Result<FocusMilestone, DomainError>)
+            /// 시간이 다 됐을 때 알아서 보낸 완주 보고의 응답
+            case timerFinishReportResponse(Result<FocusCompletionOutcome, DomainError>)
             case completeResponse(Result<FocusCompletionOutcome, DomainError>, thenRest: Bool)
             case abandonResponse(FocusAbandonReason, Result<Void, DomainError>)
         }
@@ -361,6 +367,13 @@ public struct FocusSessionDetailFeature {
             // 응원은 없어도 된다. 알리지 않는다.
             return .none
 
+        case let .timerFinishReportResponse(result):
+            // 알리지 않는다. 기록에 남지 않았으면 완료 시트에서 끝낼 때 다시 보낸다.
+            if case .success(.recorded) = result {
+                state.isRecorded = true
+            }
+            return .none
+
         case let .completeResponse(.success(outcome), thenRest):
             let end: Action.Delegate =
                 thenRest ? .restRequested(state.session, outcome) : .completed(outcome)
@@ -393,8 +406,7 @@ public struct FocusSessionDetailFeature {
     private func startTimer(_ state: inout State) -> Effect<Action> {
         guard !state.isEnding, !state.isRunning else { return .none }
         guard state.remainingSeconds > 0 else {
-            state.sheet = .completed
-            return .none
+            return showTimeUp(&state)
         }
         state.endDate = now.addingTimeInterval(TimeInterval(state.remainingSeconds))
         return .merge(
@@ -415,8 +427,20 @@ public struct FocusSessionDetailFeature {
         guard state.remainingSeconds == 0 else { return .none }
         state.endDate = nil
         state.alert = nil
+        // 보고는 알람과 나란히 보낸다. 알람이 끝나기를 기다리다 앱이 내려가면 보내지 못한다.
+        return .merge(.cancel(id: CancelID.timer), ringAlarm(state), showTimeUp(&state))
+    }
+
+    /// 시간이 다 됐다. 완료 시트를 띄우고 완주를 바로 보고한다.
+    /// 시트를 보고 그대로 떠나도 기록에 남는다. 집중한 시간이 없으면 보고하지 않는다.
+    private func showTimeUp(_ state: inout State) -> Effect<Action> {
         state.sheet = .completed
-        return .merge(.cancel(id: CancelID.timer), ringAlarm(state))
+        guard !state.hasReportedTimerFinish, state.elapsedSeconds > 0 else { return .none }
+        state.hasReportedTimerFinish = true
+        let completion = FocusSessionCompletion(actualDurationSeconds: state.elapsedSeconds, kind: .timerFinished)
+        return .run { [id = state.session.id] send in
+            await send(.effect(.timerFinishReportResponse(completeFocusSessionUseCase.execute(id, completion))))
+        }
     }
 
     /// 서버에 알리지 못해도 타이머는 그대로 다시 돈다.
@@ -545,8 +569,7 @@ public struct FocusSessionDetailFeature {
         guard !state.isEnding else { return .none }
         let pause = pause(&state)
         guard state.remainingSeconds > 0 else {
-            state.sheet = .completed
-            return pause
+            return .merge(pause, showTimeUp(&state))
         }
         state.alert = state.elapsedSeconds > Self.earlyWrapUpSeconds ? .wrapUp : .earlyWrapUp
         return pause
@@ -556,6 +579,11 @@ public struct FocusSessionDetailFeature {
         guard !state.isEnding else { return .none }
         state.isEnding = true
         state.sheet = nil
+        // 이미 서버 기록에 남은 세션은 만족도를 골랐을 때만 그것을 남기려고 다시 보낸다.
+        let isRecorded = state.isRecorded
+        guard !isRecorded || state.satisfaction != nil else {
+            return .send(.effect(.completeResponse(.success(.recorded), thenRest: thenRest)))
+        }
         let completion = FocusSessionCompletion(
             actualDurationSeconds: state.elapsedSeconds,
             kind: state.remainingSeconds == 0 ? .timerFinished : .savedEarly,
@@ -563,7 +591,8 @@ public struct FocusSessionDetailFeature {
         )
         return .run { [id = state.session.id] send in
             let result = await completeFocusSessionUseCase.execute(id, completion)
-            await send(.effect(.completeResponse(result, thenRest: thenRest)))
+            // 만족도를 남기지 못했어도 세션은 이미 기록돼 있다.
+            await send(.effect(.completeResponse(isRecorded ? .success(.recorded) : result, thenRest: thenRest)))
         }
     }
 

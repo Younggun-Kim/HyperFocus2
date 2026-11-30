@@ -45,8 +45,9 @@ struct PendingCompletionStore: Sendable {
         save(Self.pruned(load().filter { $0.sessionID != record.sessionID } + [record], now: now))
     }
 
-    func remove(sessionID: String) {
-        save(load().filter { $0.sessionID != sessionID })
+    /// 보낸 값이 그대로 남아 있을 때만 지운다. 그사이 같은 세션을 새 값으로 바꿨으면 새 값은 남는다.
+    func remove(_ record: Record) {
+        save(load().filter { $0 != record })
     }
 
     /// 지금 보낼 만한 것만 돌려준다. 오래된 것은 버리고 저장소에도 반영한다.
