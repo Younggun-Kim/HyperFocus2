@@ -38,7 +38,7 @@
 | 1-2 | 시간 추천 칩. 받지 못하면 기본 시간(5·15·25·60분) | ✅ | `FocusDuration.defaults` |
 | 1-3 | 첫 시간을 미리 골라 둠 | ✅ | `FocusHomeFeature.applySuggestions` |
 | 1-4 | 고른 시간을 크게 보여 주는 미리보기 | ✅ | `SessionPreview` |
-| 1-5 | 목표 입력 (최대 60자) | ✅ | 원본은 넘는 입력을 거부, 리팩터링은 앞 60자만 남긴다 |
+| 1-5 | 목표 입력 (최대 60자) | ✅ | 넘는 입력은 받지 않고 알린다. `FocusHomeFeature.changeGoal` |
 | 1-6 | return 키로 키보드 닫기 | ✅ | `FocusHomeView.goalBinding` |
 | 1-7 | 추천 칩을 고르면 목표와 그때 쓴 시간이 함께 선택됨 | ✅ | `selectGoalSuggestion` |
 | 1-8 | 추천을 받는 동안 칩 자리 표시 | ✅ | `ChipRow` (`redacted`) |

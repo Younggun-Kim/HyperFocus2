@@ -178,17 +178,27 @@ struct FocusHomeFeatureTests {
         }
     }
 
-    @Test func 목표가_너무_길면_최대_길이까지만_남기고_알린다() async {
-        let store = makeStore(initialState: loadedState)
-        let maxLength = String(repeating: "a", count: FocusSessionStart.maxGoalLength)
+    @Test func 목표가_너무_길면_받지_않고_알린다() async {
+        var state = loadedState
+        state.goal = "Reading"
+        let store = makeStore(initialState: state)
+        let tooLong = String(repeating: "a", count: FocusSessionStart.maxGoalLength + 1)
 
-        await store.send(.view(.goalChanged(maxLength + "bc"))) {
-            $0.goal = maxLength
+        await store.send(.view(.goalChanged(tooLong))) {
             $0.toast = "Goal can be up to 60 characters."
-            $0.hasTrackedGoalInput = true
         }
         await store.send(.view(.toastDismissed)) {
             $0.toast = nil
+        }
+    }
+
+    @Test func 목표는_최대_길이까지_받는다() async {
+        let store = makeStore(initialState: loadedState)
+        let maxLength = String(repeating: "a", count: FocusSessionStart.maxGoalLength)
+
+        await store.send(.view(.goalChanged(maxLength))) {
+            $0.goal = maxLength
+            $0.hasTrackedGoalInput = true
         }
     }
 

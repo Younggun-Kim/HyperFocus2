@@ -41,10 +41,10 @@ struct RootView: View {
 
     private var main: some View {
         TabView(selection: $store.selectedTab.sending(\.view.tabSelected)) {
-            Tab("타이머", systemImage: "timer", value: RootFeature.Tab.timer) {
+            Tab("Focus", systemImage: "timer", value: RootFeature.Tab.timer) {
                 FocusHomeView(store: store.scope(state: \.timer, action: \.timer))
             }
-            Tab("기록", systemImage: "list.bullet", value: RootFeature.Tab.log) {
+            Tab("Log", systemImage: "list.bullet", value: RootFeature.Tab.log) {
                 NavigationStack(path: $store.scope(state: \.logPath, action: \.logPath)) {
                     SessionLogHomeView(store: store.scope(state: \.log, action: \.log))
                 } destination: { store in
