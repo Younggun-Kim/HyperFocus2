@@ -894,19 +894,24 @@ struct RootFeatureTests {
         ])
     }
 
-    @Test func 버린_완료는_이유를_남긴다() async {
+    @Test(arguments: [
+        (FocusCompletionReport.DropReason.expired, "expired"),
+        (.rejected, "gone"),
+        (.missingStart, "missing_create_fields"),
+    ])
+    func 버린_완료는_이유를_남긴다(reason: FocusCompletionReport.DropReason, value: String) async {
         let report = FocusCompletionReport(
             sessionID: "session-1",
             actualDurationSeconds: 1500,
             targetDurationSeconds: nil,
             kind: .timerFinished,
-            event: .dropped(.rejected)
+            event: .dropped(reason)
         )
 
         #expect(AnalyticsEvent.focusCompletion(report) == [
             AnalyticsEvent(
                 "session_complete_dropped",
-                properties: ["session_id": "session-1", "actual_duration": 1500, "reason": "gone"]
+                properties: ["session_id": "session-1", "actual_duration": 1500, "reason": .string(value)]
             ),
         ])
     }

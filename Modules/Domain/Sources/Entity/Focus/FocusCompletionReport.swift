@@ -19,6 +19,8 @@ public struct FocusCompletionReport: Sendable, Equatable {
         case expired
         /// 서버가 거절했다(없는 세션, 이미 끝난 세션).
         case rejected
+        /// 기기에서 만든 세션인데 서버에 만들 값이 없다.
+        case missingStart
     }
 
     public var sessionID: FocusSession.ID
