@@ -251,8 +251,11 @@ struct FocusTimerAnalyticsTests {
         return state
     }
 
-    @Test func 멈추고_다시_시작하면_각각_남긴다() async {
+    @Test func 멈추고_다시_시작하면_각각_남기고_다시_시작은_서버가_남긴_시간을_싣는다() async {
         let store = makeDetailStore(detailState(elapsed: 60, isRunning: true))
+        store.dependencies.resumeFocusSessionUseCase.execute = { id in
+            .success(FocusSession(id: id, actualDurationSeconds: 45, startedAt: Fixture.startedAt))
+        }
 
         await store.send(.view(.pauseTapped))
         await store.send(.view(.pauseTapped))
@@ -262,7 +265,28 @@ struct FocusTimerAnalyticsTests {
 
         #expect(names == ["session_pause", "session_resume", "session_pause"])
         #expect(event("session_pause")?.properties == ["session_id": "session-1", "elapsed_time": 60, "source": "app"])
-        #expect(event("session_resume")?.properties == ["session_id": "session-1", "elapsed_time": 60])
+        #expect(event("session_resume")?.properties == ["session_id": "session-1", "elapsed_time": 45])
+    }
+
+    @Test func 기기에서_만든_세션을_다시_시작하면_0초로_남긴다() async {
+        let store = makeDetailStore(detailState(elapsed: 60, isRunning: false))
+
+        await store.send(.view(.playTapped))
+        await store.send(.view(.pauseTapped))
+        await store.finish()
+
+        #expect(event("session_resume")?.properties == ["session_id": "session-1", "elapsed_time": 0])
+    }
+
+    @Test func 서버에_다시_시작을_알리지_못하면_남기지_않는다() async {
+        let store = makeDetailStore(detailState(elapsed: 60, isRunning: false))
+        store.dependencies.resumeFocusSessionUseCase.execute = { _ in .failure(.offline) }
+
+        await store.send(.view(.playTapped))
+        await store.send(.view(.pauseTapped))
+        await store.finish()
+
+        #expect(event("session_resume") == nil)
     }
 
     @Test(arguments: [(60, "under_3m"), (200, "over_3m")])

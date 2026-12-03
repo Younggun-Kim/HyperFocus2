@@ -51,10 +51,10 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                     .map { _ in }
             },
             resumeSession: { sessionID in
-                guard !FocusSession.isLocal(id: sessionID) else { return .success(()) }
+                guard !FocusSession.isLocal(id: sessionID) else { return .success(nil) }
                 return await service.request(FocusAPI.Resume(sessionID: sessionID))
                     .domainResult("집중 세션 다시 시작")
-                    .map { _ in }
+                    .map { $0.toEntity() }
             },
             recordProgress: { sessionID, seconds in
                 guard !FocusSession.isLocal(id: sessionID) else { return .success(()) }

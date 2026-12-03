@@ -72,7 +72,7 @@ struct FocusSessionRepositoryTests {
         )
 
         try await repository.pauseSession(session.id).get()
-        try await repository.resumeSession(session.id).get()
+        #expect(try await repository.resumeSession(session.id).get() == nil)
         try await repository.recordProgress(session.id, 60).get()
         try await repository.abandonSession(session, .userAbandoned(.discarded), "rain").get()
         let milestone = await repository.fetchMilestone(session.id, 1)
@@ -118,13 +118,14 @@ struct FocusSessionRepositoryTests {
         #expect(endpoint.request == expected)
     }
 
-    @Test func 멈춤과_다시_시작은_세션_경로로_보낸다() async throws {
+    @Test func 멈춤과_다시_시작은_세션_경로로_보내고_다시_시작한_세션을_Entity로_바꾼다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
         let repository = makeRepository(service)
 
         try await repository.pauseSession("session-1").get()
-        try await repository.resumeSession("session-1").get()
+        let resumed = try await repository.resumeSession("session-1").get()
 
+        #expect(resumed == Self.session)
         let pause = try #require(service.endpoints.first as? FocusAPI.Pause)
         #expect(pause.path == "/api/v1/focus/session-1/pause")
         #expect(pause.method == .post)
