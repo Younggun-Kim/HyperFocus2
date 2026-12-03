@@ -93,7 +93,7 @@ struct SurveyUseCaseTests {
     ])
     func 보낼_답이_없으면_저장소를_부르지_않고_invalid를_돌려준다(answer: PmfAnswer, comment: String) async {
         // 저장소에 mock을 넣지 않았다. 부르면 테스트가 실패한다.
-        await #expect(throws: DomainError.invalid) {
+        await #expect(throws: DomainError.invalid(statusCode: nil)) {
             try await SubmitPmfFollowUpUseCase.liveValue.execute(answer, comment).get()
         }
     }

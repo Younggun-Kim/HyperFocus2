@@ -379,7 +379,7 @@ struct FocusCompletionSyncTests {
     @Test func 서버가_만들기를_거절한_세션은_버린다() async {
         let (repository, service) = makeRepository(.failure(.httpError(statusCode: 400, message: nil)))
 
-        await #expect(throws: DomainError.invalid) {
+        await #expect(throws: DomainError.invalid(statusCode: 400)) {
             try await repository.completeSession(Self.localSession, completion, nil).get()
         }
         #expect(service.endpoints.count == 1)

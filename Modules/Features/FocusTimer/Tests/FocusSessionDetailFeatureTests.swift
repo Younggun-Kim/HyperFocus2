@@ -502,7 +502,7 @@ struct FocusSessionDetailFeatureTests {
         var state = pausedState(elapsed: 200)
         state.sheet = .completed
         let store = makeStore(initialState: state) {
-            $0.completeFocusSessionUseCase.execute = { _, _ in .failure(.invalid) }
+            $0.completeFocusSessionUseCase.execute = { _, _ in .failure(.invalid(statusCode: nil)) }
         }
 
         await store.send(.view(.finishTapped)) {

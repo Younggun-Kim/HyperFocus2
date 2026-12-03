@@ -106,11 +106,11 @@ struct AuthRepositoryTests {
         #expect(stored.value == nil)
     }
 
-    @Test func 응답에_토큰이_없으면_저장하지_않고_unknown을_돌려준다() async {
+    @Test func 응답에_토큰이_없으면_저장하지_않고_malformedResponse를_돌려준다() async {
         let service = FakeAPIService(.json(#"{"success": true, "data": null}"#))
         let stored = LockIsolated<AuthToken?>(nil)
 
-        await #expect(throws: DomainError.unknown) {
+        await #expect(throws: DomainError.malformedResponse) {
             try await repository(service, stored: stored).linkApple(request).get()
         }
         #expect(stored.value == nil)
@@ -186,7 +186,7 @@ struct AuthRepositoryTests {
     @Test func 프로필_조회가_인증_실패면_unauthorized를_돌려준다() async {
         let service = FakeAPIService(.failure(APIError.httpError(statusCode: 401, message: nil)))
 
-        await #expect(throws: DomainError.unauthorized) {
+        await #expect(throws: DomainError.unauthorized(statusCode: 401)) {
             try await repository(service, stored: LockIsolated(issued)).fetchProfile().get()
         }
     }

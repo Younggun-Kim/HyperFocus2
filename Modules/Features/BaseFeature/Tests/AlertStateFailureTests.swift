@@ -15,7 +15,7 @@ struct AlertStateFailureTests {
         #expect(DomainError.offline.failureMessage == "Please check your internet connection.")
     }
 
-    @Test(arguments: [DomainError.unauthorized, .notFound, .invalid, .conflict, .unknown])
+    @Test(arguments: [DomainError.unauthorized(statusCode: nil), .notFound, .invalid(statusCode: nil), .conflict, .unknown])
     func 그_밖의_에러는_재시도_문구를_쓴다(error: DomainError) {
         #expect(error.failureMessage == "Please try again in a moment.")
     }

@@ -31,6 +31,7 @@ Entity, Repository 포트, UseCase를 두는 모듈. 공통 규칙은 루트 `CL
 - Repository와 UseCase의 실패는 `DomainError`뿐이다(`offline`, `unauthorized`, `notFound`, `invalid`, `unknown` 등).
 - 서버에 닿지 못한 실패(`offline`, `serverUnavailable`, `signedOut`)는 `isServerUnreachable`로 묶는다. 서버가 받고 거절한 것과 달리, 기기에서 대신 처리할 수 있다(예: `StartFocusSessionUseCase`가 기기에서 세션을 만들어 타이머를 돌리고, 끝낼 때 서버에 올린다).
 - `cancelled`는 실패가 아니라 흐름이다. Feature는 알리지 않는다.
+- 서버가 거절한 상태 코드(`unauthorized`·`invalid`의 `statusCode`, `unexpectedStatus`)와 응답을 읽지 못한 것(`malformedResponse`)은 분석 이벤트의 `reason`을 원본 앱과 같은 값(`http_<코드>`, `decoding`)으로 남기려고 싣는다. 화면 동작을 이 값으로 가르지 않는다.
 - 비즈니스 규칙 위반(예: `FocusSessionError.alreadyRunning`)을 `Result`에 싣는 방법은 첫 사례가 생길 때 정한다.
 - 에러 타입은 `Sendable, Equatable`로 만들어 `TestStore`에서 비교할 수 있게 한다. 사용자 문구는 넣지 않는다.
 - `Result` 대신 `AsyncStream`을 돌려주는 예외는 두 가지다. 이름은 `ObserveXxxUseCase`로 짓는다.

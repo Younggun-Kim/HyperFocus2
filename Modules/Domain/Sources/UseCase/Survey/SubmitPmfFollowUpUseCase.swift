@@ -22,7 +22,7 @@ extension SubmitPmfFollowUpUseCase: DependencyKey {
             let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
             // 빈 답은 답이 아니다. 답하지 않기로 한 것은 `SkipPmfFollowUpUseCase`로 남긴다.
             guard let topic = answer.followUpTopic, !trimmed.isEmpty else {
-                return .failure(.invalid)
+                return .failure(.invalid(statusCode: nil))
             }
             return await surveyRepository.submitPmfFollowUp(topic, trimmed)
         }

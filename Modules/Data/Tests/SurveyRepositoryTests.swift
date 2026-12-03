@@ -83,7 +83,7 @@ struct SurveyRepositoryTests {
     @Test func 서버가_거절하면_invalid를_돌려준다() async {
         let service = FakeAPIService(.failure(APIError.httpError(statusCode: 400, message: nil)))
 
-        await #expect(throws: DomainError.invalid) {
+        await #expect(throws: DomainError.invalid(statusCode: 400)) {
             try await repository(service).submitPmfSurvey(.veryDisappointed, nil).get()
         }
     }

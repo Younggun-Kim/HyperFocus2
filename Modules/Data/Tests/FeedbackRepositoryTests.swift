@@ -31,7 +31,7 @@ struct FeedbackRepositoryTests {
         let service = FakeAPIService(.failure(APIError.httpError(statusCode: 400, message: nil)))
         let repository = FeedbackRepository.live(service: service, device: { [device] in device })
 
-        await #expect(throws: DomainError.invalid) {
+        await #expect(throws: DomainError.invalid(statusCode: 400)) {
             try await repository.sendFeedback(.other, "의견").get()
         }
     }

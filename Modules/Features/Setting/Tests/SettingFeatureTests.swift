@@ -146,7 +146,7 @@ struct SettingFeatureTests {
         }
     }
 
-    @Test(arguments: [DomainError.unauthorized, .notFound, .cancelled])
+    @Test(arguments: [DomainError.unauthorized(statusCode: nil), .notFound, .cancelled])
     func 인증_문제나_대상이_없거나_취소되면_저장_실패를_알리지_않는다(error: DomainError) async {
         let store = TestStore(initialState: SettingFeature.State(setting: stored)) {
             SettingFeature()
@@ -303,7 +303,7 @@ struct SettingFeatureTests {
     }
 
     /// 취소는 흐름이고, 세션 만료는 앱 전역에서 처리한다.
-    @Test(arguments: [DomainError.cancelled, .unauthorized])
+    @Test(arguments: [DomainError.cancelled, .unauthorized(statusCode: nil)])
     func 알리지_않는_에러로_탈퇴에_실패하면_조용히_넘긴다(error: DomainError) async {
         var state = SettingFeature.State()
         state.destination = .alert(.withdrawalConfirm)
