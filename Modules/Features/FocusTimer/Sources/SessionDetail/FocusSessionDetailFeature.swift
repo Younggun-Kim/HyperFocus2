@@ -287,11 +287,6 @@ public struct FocusSessionDetailFeature {
             return .merge(rememberSound(sound), fetchSoundFile(sound))
 
         case let .satisfactionTapped(satisfaction):
-            // 고른 것을 다시 누르면 고르지 않은 것으로 돌린다.
-            guard state.satisfaction != satisfaction else {
-                state.satisfaction = nil
-                return .none
-            }
             state.satisfaction = satisfaction
             return track(.clickSessionFeedback(satisfaction, session: state.session))
 
