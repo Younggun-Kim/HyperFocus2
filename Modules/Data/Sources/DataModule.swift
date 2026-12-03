@@ -2,6 +2,14 @@ import Dependencies
 import Domain
 
 public enum DataModule {
+    /// 원본 앱이 남긴 토큰과 보내지 못한 세션 완료를 이 앱의 저장소로 옮긴다.
+    public static func migrateLegacyStorage() {
+        LegacyStorageMigration(
+            tokenStorage: KeychainTokenStorage(),
+            completionStore: PendingCompletionStore()
+        ).run()
+    }
+
     /// 앱 진입점(`HyperFocusApp.init`)에서 Store를 만들기 전에 한 번 호출한다.
     ///
     /// swift-dependencies는 `liveValue`를 런타임 conformance 조회로 찾기 때문에,
