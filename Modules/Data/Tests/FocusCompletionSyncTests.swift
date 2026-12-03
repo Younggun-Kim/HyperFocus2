@@ -88,7 +88,7 @@ struct FocusCompletionSyncTests {
 
         let outcome = try await repository.completeSession(Self.session, completion, "rain").get()
 
-        #expect(outcome == .recorded)
+        #expect(outcome == .recorded(accepted: true))
         #expect(service.endpoints.count == 1)
         let endpoint = try #require(service.endpoints.first as? FocusAPI.Complete)
         #expect(endpoint.path == "/api/v1/focus/session-1/complete")
@@ -124,7 +124,7 @@ struct FocusCompletionSyncTests {
 
         let outcome = try await repository.completeSession(Self.session, completion, nil).get()
 
-        #expect(outcome == .recorded)
+        #expect(outcome == .recorded(accepted: true))
         #expect(store.load().isEmpty)
     }
 
@@ -163,13 +163,14 @@ struct FocusCompletionSyncTests {
         (#"{"success": true, "data": {"status": "COMPLETED"}}"#, true),
         (#"{"success": true, "data": {"status": "ABANDONED"}}"#, false),
     ])
-    func 서버에_남으면_서버가_완료로_인정했는지_알린다(json: String, accepted: Bool) async throws {
+    func 서버에_남으면_서버가_완료로_인정했는지_돌려주고_알린다(json: String, accepted: Bool) async throws {
         let (repository, _) = makeRepository(.json(json))
         let stream = repository.observeCompletionReports()
         let session = FocusSession(id: "session-1", targetDurationSeconds: 1500, startedAt: Self.savedAt)
 
-        _ = try await repository.completeSession(session, completion, nil).get()
+        let outcome = try await repository.completeSession(session, completion, nil).get()
 
+        #expect(outcome == .recorded(accepted: accepted))
         let expected = FocusCompletionReport(
             sessionID: "session-1",
             actualDurationSeconds: 1500,
@@ -301,7 +302,7 @@ struct FocusCompletionSyncTests {
 
         let outcome = try await repository.completeSession(Self.localSession, completion, "rain").get()
 
-        #expect(outcome == .recorded)
+        #expect(outcome == .recorded(accepted: true))
         #expect(service.endpoints.count == 3)
         let start = try #require(service.endpoints[0] as? FocusAPI.Start)
         let expected = StartSessionRequestDTO(

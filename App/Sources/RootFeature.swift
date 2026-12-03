@@ -238,7 +238,7 @@ struct RootFeature {
                     state.focus = nil
                     // 서버에 남았으면 방금 남긴 기록을 볼 수 있게 기록 탭으로 옮긴다.
                     // 기기에만 남았으면 기록 탭에는 아직 없으므로 타이머 탭에 둔다.
-                    if outcome == .recorded {
+                    if case .recorded = outcome {
                         state.selectedTab = .log
                     }
                 case .abandoned:

@@ -413,7 +413,7 @@ struct FocusSessionDetailExtrasTests {
         let store = makeStore(initialState: state) {
             $0.completeFocusSessionUseCase.execute = { _, completion in
                 received.setValue(completion)
-                return .success(.recorded)
+                return .success(.recorded(accepted: true))
             }
         }
 
@@ -491,16 +491,23 @@ struct FocusSessionDetailExtrasTests {
     }
 
     @Test func 리뷰를_물을_차례면_리뷰만_묻는다() async {
-        let result = await promptsAfterFinishing(outcome: .recorded, satisfaction: .good, reviewTurn: true)
+        let result = await promptsAfterFinishing(outcome: .recorded(accepted: true), satisfaction: .good, reviewTurn: true)
 
         #expect(result.prompts == ["review"])
         #expect(result.claimed == [.good])
     }
 
     @Test func 리뷰를_물을_차례가_아니면_알림_권한을_묻는다() async {
-        let result = await promptsAfterFinishing(outcome: .recorded, reviewTurn: false)
+        let result = await promptsAfterFinishing(outcome: .recorded(accepted: true), reviewTurn: false)
 
         #expect(result.prompts == ["notification"])
+    }
+
+    @Test func 서버가_완료로_인정하지_않은_세션은_세지_않고_아무것도_묻지_않는다() async {
+        let result = await promptsAfterFinishing(outcome: .recorded(accepted: false), reviewTurn: true)
+
+        #expect(result.prompts.isEmpty)
+        #expect(result.claimed.isEmpty)
     }
 
     @Test func 기기에만_남은_세션은_세지_않고_아무것도_묻지_않는다() async {

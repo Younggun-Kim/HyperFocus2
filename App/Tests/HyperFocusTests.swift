@@ -71,7 +71,7 @@ struct RootFeatureTests {
             RootFeature()
         }
 
-        await store.send(.focus(.presented(.session(.delegate(.completed(.recorded)))))) {
+        await store.send(.focus(.presented(.session(.delegate(.completed(.recorded(accepted: true))))))) {
             $0.focus = nil
             $0.selectedTab = .log
         }
@@ -113,7 +113,7 @@ struct RootFeatureTests {
             RootFeature()
         }
 
-        await store.send(.focus(.presented(.session(.delegate(.restRequested(.focusMock, .recorded)))))) {
+        await store.send(.focus(.presented(.session(.delegate(.restRequested(.focusMock, .recorded(accepted: true))))))) {
             $0.focus = .rest(FocusRestFeature.State(session: .focusMock))
         }
         await store.receive(\.timer.sessionEnded)
@@ -1096,7 +1096,7 @@ struct RootQuickStartTests {
         let store = TestStore(initialState: state) {
             RootFeature()
         } withDependencies: {
-            $0.startFocusSessionUseCase.execute = { _ in .success(.focusMock) }
+            $0.startFocusSessionUseCase.execute = { _ in .success(StartedFocusSession(session: .focusMock)) }
         }
         store.exhaustivity = .off
 
@@ -1117,7 +1117,7 @@ struct RootQuickStartTests {
         let store = TestStore(initialState: state) {
             RootFeature()
         } withDependencies: {
-            $0.startFocusSessionUseCase.execute = { _ in .success(.focusMock) }
+            $0.startFocusSessionUseCase.execute = { _ in .success(StartedFocusSession(session: .focusMock)) }
         }
         store.exhaustivity = .off
 

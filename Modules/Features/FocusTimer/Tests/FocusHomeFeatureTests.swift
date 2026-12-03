@@ -210,7 +210,7 @@ struct FocusHomeFeatureTests {
         let store = makeStore(initialState: state) {
             $0.startFocusSessionUseCase.execute = { request in
                 received.setValue(request)
-                return .success(Fixture.session)
+                return .success(StartedFocusSession(session: Fixture.session))
             }
         }
 
@@ -233,7 +233,7 @@ struct FocusHomeFeatureTests {
         state.selectedGoal = Fixture.reading
         let store = makeStore(initialState: state)
 
-        await store.send(.sessionEnded(.completed(.recorded))) {
+        await store.send(.sessionEnded(.completed(.recorded(accepted: true)))) {
             $0.startedSession = nil
             $0.goal = ""
             $0.selectedGoal = nil
@@ -277,7 +277,7 @@ struct FocusHomeFeatureTests {
         state.goal = "Reading"
         let store = makeStore(initialState: state)
 
-        await store.send(.sessionEnded(.restRequested(Fixture.session, .recorded))) {
+        await store.send(.sessionEnded(.restRequested(Fixture.session, .recorded(accepted: true)))) {
             $0.startedSession = nil
         }
     }
@@ -289,7 +289,7 @@ struct FocusHomeFeatureTests {
         let store = makeStore(initialState: state) {
             $0.startFocusSessionUseCase.execute = { request in
                 received.setValue(request)
-                return .success(Fixture.session)
+                return .success(StartedFocusSession(session: Fixture.session))
             }
         }
 
@@ -399,7 +399,7 @@ struct FocusHomeFeatureTests {
         var state = loadedState
         state.setting.hapticEnabled = false
         let store = makeStore(initialState: state) {
-            $0.startFocusSessionUseCase.execute = { _ in .success(Fixture.session) }
+            $0.startFocusSessionUseCase.execute = { _ in .success(StartedFocusSession(session: Fixture.session)) }
         }
 
         // `startHapticAccessory`가 바뀌지 않는다.

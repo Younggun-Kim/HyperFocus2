@@ -1,4 +1,3 @@
-import Analytics
 import ComposableArchitecture
 import Domain
 import Foundation
@@ -56,12 +55,11 @@ public struct PmfSurveyFeature {
         @CasePathable
         public enum Delegate: Equatable {
             /// 답을 냈다. 보내고 시트를 닫는 것은 부모가 한다.
-            case submitted(PmfAnswer, comment: String)
+            case submitted(PmfAnswer, comment: String, source: PmfCommentSource)
         }
     }
 
     @Dependency(\.dismiss) var dismiss
-    @Dependency(\.analyticsClient) var analyticsClient
 
     public init() {}
 
@@ -90,14 +88,8 @@ public struct PmfSurveyFeature {
             case .view(.submitTapped):
                 guard state.canSubmit, let answer = state.answer else { return .none }
                 let hasComment = !state.comment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                let event = AnalyticsEvent.submitPmfSurvey(
-                    answer,
-                    source: !hasComment ? .none : state.isCommentFromChoice ? .choice : .typed
-                )
-                return .merge(
-                    .run { _ in analyticsClient.track(event) },
-                    .send(.delegate(.submitted(answer, comment: state.comment)))
-                )
+                let source: PmfCommentSource = !hasComment ? .none : state.isCommentFromChoice ? .choice : .typed
+                return .send(.delegate(.submitted(answer, comment: state.comment, source: source)))
 
             case .view(.closeTapped):
                 return .run { _ in await dismiss() }

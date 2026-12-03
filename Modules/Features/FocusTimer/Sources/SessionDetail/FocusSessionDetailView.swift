@@ -134,7 +134,7 @@ public struct FocusSessionDetailView: View {
             $0.recordFocusProgressUseCase.execute = { _, _ in .success(()) }
             $0.pauseFocusSessionUseCase.execute = { _ in .success(()) }
             $0.resumeFocusSessionUseCase.execute = { _ in .success(()) }
-            $0.completeFocusSessionUseCase.execute = { _, _ in .success(.recorded) }
+            $0.completeFocusSessionUseCase.execute = { _, _ in .success(.recorded(accepted: true)) }
             $0.abandonFocusSessionUseCase.execute = { _, _ in .success(()) }
             $0.observeSettingUseCase.execute = { AsyncStream { $0.yield(.default) } }
             $0.fetchFocusSoundsUseCase.execute = {

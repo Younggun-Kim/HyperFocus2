@@ -30,7 +30,7 @@ struct FocusTimerExampleApp: App {
             $0.focusSessionRepository.recordProgress = { _, _ in .success(()) }
             $0.focusSessionRepository.completeSession = { _, _, _ in
                 try? await Task.sleep(for: .seconds(1))
-                return .success(.recorded)
+                return .success(.recorded(accepted: true))
             }
             $0.focusSessionRepository.abandonSession = { _, _, _ in .success(()) }
             $0.focusSessionRepository.fetchMilestone = { _, minute in
