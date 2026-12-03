@@ -384,7 +384,7 @@ struct FocusTimerAnalyticsTests {
         ])
     }
 
-    @Test func 만족도는_고를_때만_남긴다() async {
+    @Test func 만족도는_누를_때마다_남긴다() async {
         let store = makeDetailStore(detailState(elapsed: 300, isRunning: false))
 
         await store.send(.view(.satisfactionTapped(.hyperfocus)))
@@ -392,6 +392,7 @@ struct FocusTimerAnalyticsTests {
         await store.finish()
 
         #expect(events.value == [
+            AnalyticsEvent("click_session_feedback", properties: ["session_id": "session-1", "satisfaction": "hyperfocus"]),
             AnalyticsEvent("click_session_feedback", properties: ["session_id": "session-1", "satisfaction": "hyperfocus"]),
         ])
     }

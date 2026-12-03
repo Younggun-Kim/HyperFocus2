@@ -438,7 +438,7 @@ struct FocusSessionDetailFeatureTests {
 
     // MARK: - 기록에 남기기
 
-    @Test func 만족도는_다시_누르면_고르지_않은_것으로_돌아간다() async {
+    @Test func 만족도는_다시_눌러도_고른_채로_남는다() async {
         let store = makeStore(initialState: pausedState(elapsed: 200))
 
         await store.send(.view(.satisfactionTapped(.good))) {
@@ -447,9 +447,7 @@ struct FocusSessionDetailFeatureTests {
         await store.send(.view(.satisfactionTapped(.hyperfocus))) {
             $0.satisfaction = .hyperfocus
         }
-        await store.send(.view(.satisfactionTapped(.hyperfocus))) {
-            $0.satisfaction = nil
-        }
+        await store.send(.view(.satisfactionTapped(.hyperfocus)))
     }
 
     @Test func 일찍_끝내면_집중한_시간과_만족도를_보내고_완료를_알린다() async {
