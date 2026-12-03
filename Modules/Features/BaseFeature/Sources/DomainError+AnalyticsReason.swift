@@ -6,10 +6,13 @@ extension DomainError {
         switch self {
         case .offline: "network"
         case .serverUnavailable: "server_error"
-        case .unauthorized, .signedOut: "auth"
+        case let .unauthorized(statusCode?), let .invalid(statusCode?), let .unexpectedStatus(statusCode):
+            "http_\(statusCode)"
+        case .unauthorized(nil), .signedOut: "auth"
+        case .invalid(nil): "http_400"
         case .notFound: "http_404"
-        case .invalid: "http_400"
         case .conflict: "http_409"
+        case .malformedResponse: "decoding"
         case .cancelled: "cancelled"
         case .unknown: "unknown"
         }

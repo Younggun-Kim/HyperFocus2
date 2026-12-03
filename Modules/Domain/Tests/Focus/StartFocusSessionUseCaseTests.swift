@@ -112,7 +112,7 @@ struct StartFocusSessionUseCaseTests {
 
     // MARK: - 남은 세션 이어받기
 
-    @Test(arguments: [DomainError.invalid, .notFound, .conflict, .unknown])
+    @Test(arguments: [DomainError.invalid(statusCode: nil), .notFound, .conflict, .unknown])
     func 서버가_정리를_거절하면_남은_세션을_이어받고_다시_시작을_알린다(error: DomainError) async {
         let startCount = LockIsolated(0)
         let resumed = LockIsolated<[FocusSession.ID]>([])
@@ -177,7 +177,7 @@ struct StartFocusSessionUseCaseTests {
         let result = await start {
             $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
             $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
-            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(.invalid) }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(.invalid(statusCode: nil)) }
             $0.focusSessionRepository.resumeSession = { _ in .failure(.offline) }
         }
 
@@ -194,7 +194,7 @@ struct StartFocusSessionUseCaseTests {
         #expect(result == .failure(.cancelled))
     }
 
-    @Test(arguments: [DomainError.invalid, .unauthorized, .unknown, .cancelled])
+    @Test(arguments: [DomainError.invalid(statusCode: nil), .unauthorized(statusCode: nil), .unknown, .cancelled])
     func 서버가_거절한_에러는_정리하지_않고_그대로_돌려준다(error: DomainError) async {
         let result = await start {
             $0.focusSessionRepository.startSession = { _, _ in .failure(error) }
@@ -270,7 +270,7 @@ struct StartFocusSessionUseCaseTests {
         let result = await started {
             $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
             $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
-            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(.invalid) }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(.invalid(statusCode: nil)) }
             $0.focusSessionRepository.resumeSession = { _ in .success(()) }
         }
 

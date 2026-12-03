@@ -66,7 +66,7 @@ struct FeedbackFeatureTests {
         let store = TestStore(initialState: FeedbackFeature.State(text: "의견")) {
             FeedbackFeature()
         } withDependencies: {
-            $0.sendFeedbackUseCase.execute = { _, _ in .failure(.invalid) }
+            $0.sendFeedbackUseCase.execute = { _, _ in .failure(.invalid(statusCode: nil)) }
         }
 
         await store.send(.view(.sendTapped)) {

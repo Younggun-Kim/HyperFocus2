@@ -9,7 +9,8 @@ extension DomainError {
             nil
         case .offline:
             "Please check your internet connection."
-        case .serverUnavailable, .unauthorized, .signedOut, .notFound, .invalid, .conflict, .unknown:
+        case .serverUnavailable, .unauthorized, .signedOut, .notFound, .invalid, .conflict, .unexpectedStatus,
+            .malformedResponse, .unknown:
             "Please try again in a moment."
         }
     }

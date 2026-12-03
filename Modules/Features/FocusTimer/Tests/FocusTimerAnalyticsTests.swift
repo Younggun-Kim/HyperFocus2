@@ -190,7 +190,7 @@ struct FocusTimerAnalyticsTests {
     }
 
     @Test func 시작에_실패하면_이유를_남긴다() async {
-        let store = makeHomeStore(loadedHome, start: .failure(.invalid))
+        let store = makeHomeStore(loadedHome, start: .failure(.invalid(statusCode: 400)))
 
         await store.send(.view(.startTapped))
         await store.finish()

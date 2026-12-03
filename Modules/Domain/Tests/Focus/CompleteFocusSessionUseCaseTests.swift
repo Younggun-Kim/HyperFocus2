@@ -31,10 +31,10 @@ struct CompleteFocusSessionUseCaseTests {
     }
 
     @Test func 저장소의_Domain_에러를_그대로_돌려준다() async {
-        await #expect(throws: DomainError.invalid) {
+        await #expect(throws: DomainError.invalid(statusCode: nil)) {
             try await withDependencies {
                 $0.focusSoundRepository.fetchLastUsedBackgroundID = { .success(nil) }
-                $0.focusSessionRepository.completeSession = { _, _, _ in .failure(.invalid) }
+                $0.focusSessionRepository.completeSession = { _, _, _ in .failure(.invalid(statusCode: nil)) }
             } operation: {
                 try await CompleteFocusSessionUseCase.liveValue.execute(session, completion).get()
             }

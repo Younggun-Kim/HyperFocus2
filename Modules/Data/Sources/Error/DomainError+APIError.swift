@@ -11,19 +11,21 @@ extension DomainError {
         case .tokenNotFound:
             self = .signedOut
         case .sessionExpired:
-            self = .unauthorized
+            self = .unauthorized(statusCode: nil)
         case let .httpError(statusCode, _):
             switch statusCode {
-            case 401, 403: self = .unauthorized
+            case 401, 403: self = .unauthorized(statusCode: statusCode)
             case 404: self = .notFound
-            case 400, 422: self = .invalid
+            case 400, 422: self = .invalid(statusCode: statusCode)
             case 409: self = .conflict
             case 500...: self = .serverUnavailable
-            default: self = .unknown
+            default: self = .unexpectedStatus(statusCode)
             }
         case .cancelled:
             self = .cancelled
-        case .decodingError, .unknown:
+        case .decodingError:
+            self = .malformedResponse
+        case .unknown:
             self = .unknown
         }
     }

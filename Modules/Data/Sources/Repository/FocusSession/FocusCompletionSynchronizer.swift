@@ -138,7 +138,7 @@ actor FocusCompletionSynchronizer {
     private func remoteSessionID(of record: Record) async -> Result<String, DomainError> {
         guard FocusSession.isLocal(id: record.sessionID) else { return .success(record.sessionID) }
         // 서버에 만들 값이 없으면 다시 보내도 올릴 수 없다.
-        guard let start = record.localStart else { return .failure(.invalid) }
+        guard let start = record.localStart else { return .failure(.invalid(statusCode: nil)) }
 
         let request = StartSessionRequestDTO(start, ambientSound: record.ambientSound)
         return await service.request(FocusAPI.Start(request: request))
@@ -154,7 +154,9 @@ private extension DomainError {
     var isRejection: Bool {
         switch self {
         case .notFound, .invalid, .conflict: true
-        case .offline, .serverUnavailable, .unauthorized, .signedOut, .unknown, .cancelled: false
+        case .offline, .serverUnavailable, .unauthorized, .signedOut, .unexpectedStatus, .malformedResponse, .unknown,
+            .cancelled:
+            false
         }
     }
 }

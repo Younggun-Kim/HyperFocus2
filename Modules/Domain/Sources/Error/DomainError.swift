@@ -6,16 +6,21 @@ public enum DomainError: Error, Sendable, Equatable {
     case offline
     /// 서버가 요청을 처리하지 못함(서버 장애)
     case serverUnavailable
-    /// 인증이 거절됐거나 만료됨. 화면 이동은 App의 `RootFeature`가 맡는다
-    case unauthorized
+    /// 인증이 거절됐거나 만료됨. 화면 이동은 App의 `RootFeature`가 맡는다.
+    /// 서버가 401·403으로 거절했으면 그 상태 코드, 토큰 갱신에 실패해 만료됐으면 nil이다
+    case unauthorized(statusCode: Int?)
     /// 기기에 계정이 없음. 계정을 만들 때 서버에 닿지 못했다
     case signedOut
     /// 찾는 데이터가 없음
     case notFound
-    /// 서버가 요청을 거절함(잘못된 값)
-    case invalid
+    /// 요청이 잘못된 값이라 거절됨. 서버가 거절했으면 그 상태 코드(400·422), 기기에서 판단했으면 nil이다
+    case invalid(statusCode: Int?)
     /// 이미 있는 대상과 겹침(예: 다른 계정에 연동된 Apple 계정)
     case conflict
+    /// 따로 이름 붙이지 않은 상태 코드로 거절됨
+    case unexpectedStatus(Int)
+    /// 서버 응답을 읽지 못함
+    case malformedResponse
     /// 그 밖의 실패. 원본은 Data가 로깅한다
     case unknown
     /// 요청이 취소됨. 실패가 아니라 흐름이라 Feature는 알리지 않는다
@@ -27,7 +32,8 @@ extension DomainError {
     public var isServerUnreachable: Bool {
         switch self {
         case .offline, .serverUnavailable, .signedOut: true
-        case .unauthorized, .notFound, .invalid, .conflict, .unknown, .cancelled: false
+        case .unauthorized, .notFound, .invalid, .conflict, .unexpectedStatus, .malformedResponse, .unknown, .cancelled:
+            false
         }
     }
 }

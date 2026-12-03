@@ -152,10 +152,10 @@ struct SettingRepositoryTests {
     }
 
     /// 성공 응답인데 `data`가 비었으면 서버 계약 위반이다. CoreNetwork가 `decodingError`로 돌려준다.
-    @Test func 응답에_data가_없으면_unknown을_돌려준다() async {
+    @Test func 응답에_data가_없으면_malformedResponse를_돌려준다() async {
         let (repository, _) = makeRepository(.json(#"{"success": true, "data": null}"#))
 
-        await #expect(throws: DomainError.unknown) {
+        await #expect(throws: DomainError.malformedResponse) {
             try await repository.syncSetting("user-1").get()
         }
     }
