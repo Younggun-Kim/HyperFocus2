@@ -63,8 +63,19 @@ extension AnalyticsEvent {
     }
 
     /// 눌렀는데 고른 시간이 없어 시작하지 못했다.
-    static func startFocusBlocked(hasGoalText: Bool) -> Self {
-        Self("start_focus_blocked", properties: ["reason": "no_time_selected", "has_goal_text": .bool(hasGoalText)])
+    /// 세션을 시작하지 못하게 막은 이유
+    enum StartBlockReason {
+        case noTimeSelected
+        case invalidGoal
+    }
+
+    static func startFocusBlocked(_ reason: StartBlockReason, hasGoalText: Bool) -> Self {
+        let reasonValue: AnalyticsValue =
+            switch reason {
+            case .noTimeSelected: "no_time_selected"
+            case .invalidGoal: "invalid_goal"
+            }
+        return Self("start_focus_blocked", properties: ["reason": reasonValue, "has_goal_text": .bool(hasGoalText)])
     }
 
     static func startFocusFailed(reason: String, targetDurationSeconds: Int) -> Self {

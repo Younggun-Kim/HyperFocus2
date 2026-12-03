@@ -183,20 +183,18 @@
 원본과 다른 점:
 
 - 이벤트는 Reducer에서만 보낸다. 원본은 UseCase도 보내서, 같은 UseCase를 두 번 부르면 이벤트가 두 번 나갔다.
-- `session_resume`의 `elapsed_time`은 화면이 잰 시간이다. 원본은 서버가 돌려준 시간을 실었고, 기기에서 만든 세션은 0이었다.
 - `start_rest_timer`는 휴식 화면이 보이면 보낸다. 원본은 서버가 휴식을 만들어 준 뒤에 보냈다.
 - `end_rest_timer`의 `end_reason`에 `resume_flow`가 새로 생겼다. 원본은 같은 목표로 이어 갈 때 이 이벤트를 보내지 않았다.
 - `click_session_feedback`은 만족도를 고를 때만 보낸다. 고른 것을 다시 눌러 지울 때는 보내지 않는다.
 - `submit_pmf_survey`는 답을 낼 때 보낸다. 원본은 서버가 받은 뒤에 보냈다.
-- `start_focus_blocked`의 `invalid_goal`은 없다. 넘는 글자를 잘라 내므로 목표가 길어서 막히는 일이 없다.
 - 세션 완료의 이벤트는 집중 화면이 아니라 `RootFeature`가 남긴다. 완료는 화면을 떠난 뒤 동기화에서도 보내지기 때문이다. 원본은 UseCase가 남겼다.
-- `session_complete_dropped`의 `reason`이 `gone`인 것은 서버가 거절한 모든 경우다(없는 세션, 잘못된 값, 이미 끝난 세션).
+- `session_complete_dropped`의 `reason`이 `gone`인 것은 서버가 거절한 모든 경우다(없는 세션, 잘못된 값, 이미 끝난 세션). 서버에 만들 값이 없는 기기 세션은 원본처럼 `missing_create_fields`다.
 - `request_app_review`의 `internal_traffic`은 없다. 내부 빌드에서도 리뷰를 묻는다.
 - `view_log_dashboard`는 화면이 보여서 요약을 받을 때만 남긴다. 계정이 정해졌을 때 미리 받아 두는 것은 남기지 않는다.
 - `app_launched`는 `widget`, `quick_action`, `notification`을 남긴다. 원본도 `direct`는 보내지 않았다.
 - `start_focus_failed`와 `app_launch_blocked`의 `reason`은 `DomainError`에서 만든다(`analyticsReason`). 4xx는 `http_400`, `http_404`, `http_409`로만 나뉘고, `decoding`은 `unknown`에 들어간다.
 - 계정 식별은 `RootFeature`가 프로필을 받았을 때 한다. 원본은 로그인 UseCase가 했다.
-- 기기 ID(`setDeviceId`)는 맞추지 않는다. 원본은 익명 로그인에 쓴 기기 UUID를 넣었다. 여기서는 그 값이 Data 안에만 있다. SDK가 만든 기기 ID를 쓴다.
+- 기기 ID(`setDeviceId`)를 따로 넣지 않는다. 원본이 넣던 값(`identifierForVendor`)은 SDK가 처음 만드는 기기 ID와 같고, 이미 저장된 기기 ID는 SDK가 그대로 쓴다.
 - 내부 트래픽은 빌드 환경(`APP_ENVIRONMENT`), 시뮬레이터, TestFlight로만 가른다. 원본에는 사용자가 직접 켜는 내부 테스터 스위치도 있었다.
 - 키를 커밋하지 않는다(`App/Configs/Secrets.xcconfig`). 키가 없는 빌드는 이벤트를 보내지 않고, 아카이브는 실패한다.
 - 테스트 실행 중에는 SDK를 켜지 않는다.
