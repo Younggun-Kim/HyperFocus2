@@ -192,6 +192,25 @@ struct FocusHomeFeatureTests {
         }
     }
 
+    @Test func 추천으로_고른_목표가_너무_길면_시작하지_않고_알린다() async {
+        let started = LockIsolated(false)
+        var state = loadedState
+        state.goal = String(repeating: "a", count: FocusSessionStart.maxGoalLength + 1)
+        let store = makeStore(initialState: state) {
+            $0.startFocusSessionUseCase.execute = { _ in
+                started.setValue(true)
+                return .failure(.unknown)
+            }
+        }
+
+        await store.send(.view(.startTapped)) {
+            $0.startHapticAccessory = true
+            $0.toast = "Goal can be up to 60 characters."
+        }
+        await store.finish()
+        #expect(started.value == false)
+    }
+
     @Test func 목표는_최대_길이까지_받는다() async {
         let store = makeStore(initialState: loadedState)
         let maxLength = String(repeating: "a", count: FocusSessionStart.maxGoalLength)

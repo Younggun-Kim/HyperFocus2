@@ -269,9 +269,14 @@ public struct FocusHomeFeature {
             state.toast = Message.alreadyStarted
             return .none
         }
+        // 입력은 최대 길이에서 막지만, 추천으로 고른 목표는 더 길 수 있다.
+        guard state.goal.count <= FocusSessionStart.maxGoalLength else {
+            state.toast = Message.goalTooLong
+            return track(.startFocusBlocked(.invalidGoal, hasGoalText: state.hasGoalText))
+        }
         guard let duration = state.selectedDuration else {
             state.toast = Message.noDurationSelected
-            return track(.startFocusBlocked(hasGoalText: state.hasGoalText))
+            return track(.startFocusBlocked(.noTimeSelected, hasGoalText: state.hasGoalText))
         }
         state.isStarting = true
         let request = FocusSessionStart(goal: state.goal, targetDurationSeconds: duration.seconds)

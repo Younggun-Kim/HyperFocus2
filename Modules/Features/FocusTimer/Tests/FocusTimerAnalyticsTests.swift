@@ -191,6 +191,21 @@ struct FocusTimerAnalyticsTests {
         #expect(event("start_focus_blocked")?.properties == ["reason": "no_time_selected", "has_goal_text": false])
     }
 
+    @Test func 추천으로_고른_목표가_너무_길면_막힌_것을_남긴다() async {
+        let store = makeHomeStore(loadedHome)
+        let tooLong = FocusGoalSuggestion(
+            goal: String(repeating: "a", count: FocusSessionStart.maxGoalLength + 1),
+            durationSeconds: 300
+        )
+
+        await store.send(.view(.goalSuggestionTapped(tooLong)))
+        await store.send(.view(.startTapped))
+        await store.finish()
+
+        #expect(names == ["input_focus_goal", "click_start_focus", "start_focus_blocked"])
+        #expect(event("start_focus_blocked")?.properties == ["reason": "invalid_goal", "has_goal_text": true])
+    }
+
     @Test func 시작에_실패하면_이유를_남긴다() async {
         let store = makeHomeStore(loadedHome, start: .failure(.invalid(statusCode: 400)))
 
