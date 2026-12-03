@@ -18,9 +18,13 @@ struct LegacyStorageMigrationTests {
     private let defaults = UserDefaults(suiteName: "LegacyStorageMigrationTests.\(UUID().uuidString)")!
     private let tokenStorage = InMemoryTokenStorage()
     private let completionStore: PendingCompletionStore
+    private let soundStore: SoundSelectionStore
+    private let reviewStore: ReviewPromptStore
 
     init() {
         completionStore = PendingCompletionStore(defaults: defaults)
+        soundStore = SoundSelectionStore(defaults: defaults)
+        reviewStore = ReviewPromptStore(defaults: defaults)
     }
 
     private func migration(tokenStorage: any TokenStorage? = nil, now: Date = queuedAt) -> LegacyStorageMigration {
@@ -28,6 +32,8 @@ struct LegacyStorageMigrationTests {
             defaults: defaults,
             tokenStorage: tokenStorage ?? self.tokenStorage,
             completionStore: completionStore,
+            soundSelectionStore: soundStore,
+            reviewPromptStore: reviewStore,
             now: { now }
         )
     }
@@ -178,6 +184,8 @@ struct LegacyStorageMigrationTests {
             defaults: staleDefaults,
             tokenStorage: tokenStorage,
             completionStore: staleStore,
+            soundSelectionStore: SoundSelectionStore(defaults: staleDefaults),
+            reviewPromptStore: ReviewPromptStore(defaults: staleDefaults),
             now: { Self.queuedAt.addingTimeInterval(25 * 60 * 60) }
         ).run()
         #expect(staleStore.load().isEmpty)
@@ -214,6 +222,79 @@ struct LegacyStorageMigrationTests {
         #expect(complete.path == "/api/v1/focus/server-1/complete")
         #expect(complete.request.completionType == "AUTO")
         #expect(completionStore.load().isEmpty)
+    }
+}
+
+extension LegacyStorageMigrationTests {
+    // MARK: - 고른 배경음
+
+    @Test func 고른_배경음과_마지막으로_쓴_배경음을_옮기고_옛_키를_지운다() {
+        defaults.set("rain", forKey: LegacyStorageMigration.selectedBackgroundSoundKey)
+        defaults.set("rain", forKey: LegacyStorageMigration.lastResolvedBackgroundSoundKey)
+
+        migration().run()
+
+        #expect(soundStore.load() == .init(backgroundID: "rain", lastUsedBackgroundID: "rain"))
+        #expect(defaults.object(forKey: LegacyStorageMigration.selectedBackgroundSoundKey) == nil)
+        #expect(defaults.object(forKey: LegacyStorageMigration.lastResolvedBackgroundSoundKey) == nil)
+    }
+
+    @Test func 고르지_않고_쓴_배경음만_있으면_고른_값은_비워_둔다() {
+        defaults.set("forest", forKey: LegacyStorageMigration.lastResolvedBackgroundSoundKey)
+
+        migration().run()
+
+        #expect(soundStore.load() == .init(backgroundID: nil, lastUsedBackgroundID: "forest"))
+    }
+
+    @Test func 새_저장소에_고른_소리가_있으면_그대로_두고_옛_키만_지운다() {
+        let current = SoundSelectionStore.Record(backgroundID: "waves", alarmID: "bell")
+        soundStore.save(current)
+        defaults.set("rain", forKey: LegacyStorageMigration.selectedBackgroundSoundKey)
+
+        migration().run()
+
+        #expect(soundStore.load() == current)
+        #expect(defaults.object(forKey: LegacyStorageMigration.selectedBackgroundSoundKey) == nil)
+    }
+
+    // MARK: - 리뷰 요청 기록
+
+    @Test func 완주_횟수와_리뷰를_물은_버전을_옮기고_옛_키를_지운다() {
+        defaults.set(4, forKey: LegacyStorageMigration.completedSessionCountKey)
+        defaults.set("1.1.7", forKey: LegacyStorageMigration.lastReviewRequestVersionKey)
+
+        migration().run()
+
+        #expect(reviewStore.load() == .init(completedSessionCount: 4, lastPromptedVersion: "1.1.7"))
+        #expect(defaults.object(forKey: LegacyStorageMigration.completedSessionCountKey) == nil)
+        #expect(defaults.object(forKey: LegacyStorageMigration.lastReviewRequestVersionKey) == nil)
+    }
+
+    @Test func 리뷰를_묻지_않았으면_횟수만_옮긴다() {
+        defaults.set(1, forKey: LegacyStorageMigration.completedSessionCountKey)
+
+        migration().run()
+
+        #expect(reviewStore.load() == .init(completedSessionCount: 1, lastPromptedVersion: nil))
+    }
+
+    @Test func 새_저장소에_리뷰_기록이_있으면_그대로_두고_옛_키만_지운다() {
+        let current = ReviewPromptStore.Record(completedSessionCount: 2, lastPromptedVersion: "2.0.0")
+        reviewStore.save(current)
+        defaults.set(9, forKey: LegacyStorageMigration.completedSessionCountKey)
+
+        migration().run()
+
+        #expect(reviewStore.load() == current)
+        #expect(defaults.object(forKey: LegacyStorageMigration.completedSessionCountKey) == nil)
+    }
+
+    @Test func 옛_설정_값이_없으면_새_저장소를_만들지_않는다() {
+        migration().run()
+
+        #expect(defaults.data(forKey: "focus.soundSelection.v1") == nil)
+        #expect(defaults.data(forKey: "review.promptHistory.v1") == nil)
     }
 }
 

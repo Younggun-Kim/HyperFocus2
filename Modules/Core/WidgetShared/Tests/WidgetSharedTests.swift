@@ -55,6 +55,63 @@ struct FocusWidgetStoreTests {
     }
 }
 
+/// 원본 앱이 App Group에 남긴 값을 옮기는 `FocusWidgetStore.migrateLegacyValues()`.
+struct FocusWidgetStoreLegacyTests {
+    private let defaults = UserDefaults(suiteName: "FocusWidgetStoreLegacyTests.\(UUID().uuidString)")!
+    private var store: FocusWidgetStore { FocusWidgetStore(defaults: defaults) }
+    private static let legacyKeys = [
+        "widgetLastSessionParams", "widgetSessionState", "widgetSessionEndDate", "widgetSessionTitle",
+    ]
+
+    private func setLegacyQuickStart(name: String, durationSeconds: Int) {
+        let json = #"{"name":"\#(name)","durationSeconds":\#(durationSeconds),"inputMethod":"CHIP"}"#
+        defaults.set(Data(json.utf8), forKey: "widgetLastSessionParams")
+    }
+
+    @Test func 마지막으로_시작한_목표와_시간을_옮기고_옛_키를_모두_지운다() {
+        setLegacyQuickStart(name: "Write essay", durationSeconds: 3_000)
+        defaults.set(Data("{}".utf8), forKey: "widgetSessionState")
+        defaults.set(Date(), forKey: "widgetSessionEndDate")
+        defaults.set("Write essay", forKey: "widgetSessionTitle")
+
+        store.migrateLegacyValues()
+
+        #expect(store.quickStart == FocusQuickStart(goal: "Write essay", durationSeconds: 3_000))
+        for key in Self.legacyKeys {
+            #expect(defaults.object(forKey: key) == nil)
+        }
+    }
+
+    @Test func 빈_목표는_목표_없이_옮긴다() {
+        setLegacyQuickStart(name: "  ", durationSeconds: 600)
+
+        store.migrateLegacyValues()
+
+        #expect(store.quickStart == FocusQuickStart(goal: nil, durationSeconds: 600))
+    }
+
+    @Test func 새_키에_값이_있으면_그대로_둔다() {
+        store.save(FocusQuickStart(goal: "Read", durationSeconds: 300))
+        setLegacyQuickStart(name: "Write essay", durationSeconds: 3_000)
+
+        store.migrateLegacyValues()
+
+        #expect(store.quickStart == FocusQuickStart(goal: "Read", durationSeconds: 300))
+        #expect(defaults.object(forKey: "widgetLastSessionParams") == nil)
+    }
+
+    @Test func 읽지_못하거나_시간이_0이면_옮기지_않고_지운다() {
+        defaults.set(Data(#"{"name":"Read"}"#.utf8), forKey: "widgetLastSessionParams")
+        store.migrateLegacyValues()
+        #expect(defaults.data(forKey: "focusWidget.quickStart.v1") == nil)
+        #expect(defaults.object(forKey: "widgetLastSessionParams") == nil)
+
+        setLegacyQuickStart(name: "Read", durationSeconds: 0)
+        store.migrateLegacyValues()
+        #expect(defaults.data(forKey: "focusWidget.quickStart.v1") == nil)
+    }
+}
+
 struct FocusDeepLinkTests {
     @Test func 주소를_읽고_다시_만든다() {
         #expect(FocusDeepLink(url: URL(string: "hyperfocus://focus/start")!) == .start)
