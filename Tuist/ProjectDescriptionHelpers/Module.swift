@@ -3,7 +3,12 @@ import ProjectDescription
 /// 모든 타깃이 공유하는 값
 public enum Module {
     public static let deploymentTargets: DeploymentTargets = .iOS("18.0")
+    /// iPhone 전용. `.iOS`는 iPad와 Mac(Designed for iPad)까지 포함한다.
+    public static let destinations: Destinations = [.iPhone]
     public static let bundleIdPrefix = "com.hyperfocus.timer"
+    /// 앱과 위젯의 번들 ID. 개발 빌드가 출시 앱을 덮어쓰지 않도록 xcconfig의
+    /// `APP_BUNDLE_ID_SUFFIX`(Debug는 `.dev`)를 붙인다.
+    public static let appBundleId = "\(bundleIdPrefix)$(APP_BUNDLE_ID_SUFFIX)"
 }
 
 extension Target {
@@ -23,7 +28,7 @@ extension Target {
         }
         return .target(
             name: name,
-            destinations: .iOS,
+            destinations: Module.destinations,
             product: .staticFramework,
             bundleId: "\(Module.bundleIdPrefix).\(name.lowercased())",
             deploymentTargets: Module.deploymentTargets,
@@ -43,7 +48,7 @@ extension Target {
     ) -> Target {
         .target(
             name: "\(name)Tests",
-            destinations: .iOS,
+            destinations: Module.destinations,
             product: .unitTests,
             bundleId: "\(Module.bundleIdPrefix).\(name.lowercased()).tests",
             deploymentTargets: Module.deploymentTargets,
@@ -70,7 +75,7 @@ extension Target {
         return [
             .target(
                 name: name,
-                destinations: .iOS,
+                destinations: Module.destinations,
                 product: .staticFramework,
                 bundleId: bundleId,
                 deploymentTargets: Module.deploymentTargets,
@@ -80,7 +85,7 @@ extension Target {
             ),
             .target(
                 name: "\(name)Example",
-                destinations: .iOS,
+                destinations: Module.destinations,
                 product: .app,
                 bundleId: "\(bundleId).example",
                 deploymentTargets: Module.deploymentTargets,
@@ -92,7 +97,7 @@ extension Target {
             ),
             .target(
                 name: "\(name)Tests",
-                destinations: .iOS,
+                destinations: Module.destinations,
                 product: .unitTests,
                 bundleId: "\(bundleId).tests",
                 deploymentTargets: Module.deploymentTargets,
