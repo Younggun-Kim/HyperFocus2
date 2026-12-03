@@ -27,6 +27,7 @@ Domain의 Repository 포트를 구현하는 모듈. App만 링크한다. 공통 
 - 값 하나가 아니라 쌓이는 변경(집중 세션 완료)은 보내지 못한 것만 기기에 남긴다. 보내면 지우고, 서버가 거절했거나(없는 세션, 잘못된 값) 하루가 지난 것은 버린다. 예시: `Repository/FocusSession/FocusCompletionSynchronizer.swift`.
 - 서버에 닿지 못해 기기에서 만든 것(집중 세션)은 올릴 때 기기에서 정한 id(`clientSessionId`)를 함께 보낸다. 서버가 같은 값을 한 번만 만들어 주므로 다시 올려도 겹치지 않는다. 기기에서 일어난 시각(`startedAt`)도 함께 보낸다.
 - 작은 값은 `DataSource/Local`의 UserDefaults 저장소에 둔다. 저장 형식을 바꾸면 키의 버전(`.v1`)을 올리고, 읽지 못하는 값은 없는 것으로 본다.
+- 원본 앱(1.x)의 키에서 값을 옮기는 일은 `DataSource/Local/LegacyStorageMigration.swift`가 한다. App이 `bootstrap()` 전에 `DataModule.migrateLegacyStorage()`로 부른다. 옮긴 뒤에는 옛 키를 지운다.
 
 ## 에러
 
