@@ -52,7 +52,7 @@ struct RootFeature {
         var isSplashFinished = false
         /// 첫 로그인 확인이 끝났다. 실패로 끝난 경우도 포함한다.
         var isSignInChecked = false
-        /// 로그인 확인에 실패했다. 앱이 다시 활성화되면 한 번 더 시도한다.
+        /// 로그인 확인에 실패했다. 앱이 다시 활성화되거나 네트워크가 다시 이어지면 한 번 더 시도한다.
         var needsSignInRetry = false
         /// 업데이트 확인이 끝났다. 확인에 실패했거나 권장 업데이트를 미룬 경우도 포함한다.
         /// 강제 업데이트면 끝나지 않아 메인으로 넘어가지 않는다.
@@ -116,7 +116,7 @@ struct RootFeature {
         @CasePathable
         enum ViewAction {
             case onAppear
-            /// 화면이 살아 있는 동안 이어지는 일(세션 만료 구독)과 업데이트 확인을 시작한다.
+            /// 화면이 살아 있는 동안 이어지는 일(세션 만료, 네트워크 재연결 구독)과 업데이트 확인을 시작한다.
             case task
             case tabSelected(Tab)
             /// 앱이 다시 활성 상태가 됐다.
@@ -140,6 +140,8 @@ struct RootFeature {
             case checkAppUpdateResponse(Result<AppUpdate, DomainError>)
             /// refresh token이 거절돼 토큰이 지워졌다.
             case sessionExpired
+            /// 네트워크가 끊겼다가 다시 이어졌다.
+            case networkReconnected
             /// 앱이 꺼지기 전에 하던 집중 세션을 찾았다.
             case focusSessionRestored(FocusSession)
             /// 세션 완료 한 건에 생긴 일. 집중 화면에서 끝낸 것도, 나중에 동기화한 것도 여기로 온다.
@@ -150,6 +152,7 @@ struct RootFeature {
     @Dependency(\.ensureSignedInUseCase) var ensureSignedInUseCase
     @Dependency(\.fetchProfileUseCase) var fetchProfileUseCase
     @Dependency(\.observeSessionExpiredUseCase) var observeSessionExpiredUseCase
+    @Dependency(\.observeNetworkReconnectedUseCase) var observeNetworkReconnectedUseCase
     @Dependency(\.checkAppUpdateUseCase) var checkAppUpdateUseCase
     @Dependency(\.syncSettingUseCase) var syncSettingUseCase
     @Dependency(\.syncFocusCompletionsUseCase) var syncFocusCompletionsUseCase
@@ -288,6 +291,7 @@ struct RootFeature {
         case .task:
             return .merge(
                 observeSessionExpired(),
+                observeNetworkReconnected(),
                 observeFocusCompletionReports(),
                 checkAppUpdate(),
                 markInternalTraffic()
@@ -295,8 +299,7 @@ struct RootFeature {
 
         case .sceneActivated:
             if state.needsSignInRetry {
-                state.needsSignInRetry = false
-                return ensureSignedIn()
+                return retryPendingSignIn(&state)
             }
             // 다른 기기에서 바꾼 값을 받고, 오프라인에서 바꾼 값과 끝낸 세션을 보낸다.
             guard let profile = state.profile else { return .none }
@@ -381,6 +384,9 @@ struct RootFeature {
             // 로그아웃과 같은 흐름이다. 보던 계정 화면을 닫고 익명 계정으로 다시 시작한다.
             state.resetForLogout()
             return .concatenate(forgetAnalyticsUser(), ensureSignedIn())
+
+        case .networkReconnected:
+            return retryPendingSignIn(&state)
 
         case let .focusSessionRestored(session):
             // 응답을 기다리는 사이 새 세션을 시작했으면 그 화면을 그대로 둔다.
@@ -525,6 +531,22 @@ struct RootFeature {
                 await send(.effect(.sessionExpired))
             }
         }
+    }
+
+    /// 앱이 살아 있는 동안 네트워크 재연결을 받는다. 뷰의 `.task`가 끝나면 함께 끝난다.
+    private func observeNetworkReconnected() -> Effect<Action> {
+        .run { send in
+            for await _ in observeNetworkReconnectedUseCase.execute() {
+                await send(.effect(.networkReconnected))
+            }
+        }
+    }
+
+    /// 실패했던 로그인 확인을 한 번 다시 한다.
+    private func retryPendingSignIn(_ state: inout State) -> Effect<Action> {
+        guard state.needsSignInRetry else { return .none }
+        state.needsSignInRetry = false
+        return ensureSignedIn()
     }
 
     private func fetchProfile() -> Effect<Action> {

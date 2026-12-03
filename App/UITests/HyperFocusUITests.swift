@@ -11,8 +11,8 @@ final class HyperFocusUITests: XCTestCase {
         app.launchArguments.append("-uiTesting")
         app.launch()
 
-        XCTAssertTrue(app.tabBars.buttons["타이머"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.tabBars.buttons["기록"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Focus"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["Log"].exists)
     }
 
     /// 실제 앱에서 `DataModule.bootstrap()`이 Repository의 live 구현을 등록했는지 확인한다.
@@ -27,7 +27,7 @@ final class HyperFocusUITests: XCTestCase {
         app.launchArguments.append("-uiTesting")
         app.launch()
 
-        app.tabBars.buttons["기록"].tap()
+        app.tabBars.buttons["Log"].tap()
 
         XCTAssertTrue(app.staticTexts["기록이 없습니다"].waitForExistence(timeout: 5))
         let failure = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "불러오기 실패"))

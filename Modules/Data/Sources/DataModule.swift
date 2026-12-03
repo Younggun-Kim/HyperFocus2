@@ -34,6 +34,7 @@ public enum DataModule {
             $0.reviewPromptRepository = ReviewPromptRepository.liveValue
             $0.surveyRepository = SurveyRepository.liveValue
             $0.pushTokenRepository = PushTokenRepository.liveValue
+            $0.networkStatusRepository = NetworkStatusRepository.liveValue
             $0.internalTrafficRepository = .live(store: InternalTesterStore(), isInternalBuild: isInternalBuild)
         }
     }

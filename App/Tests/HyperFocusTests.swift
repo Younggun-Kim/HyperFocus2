@@ -300,6 +300,43 @@ struct RootFeatureTests {
         await store.send(.view(.sceneActivated))
     }
 
+    @Test func 로그인_확인에_실패한_뒤_네트워크가_다시_이어지면_한_번만_재시도한다() async {
+        let results = LockIsolated<[Result<Void, DomainError>]>([.failure(.offline), .success(())])
+        let (reconnections, reconnect) = AsyncStream<Void>.makeStream()
+        let store = TestStore(initialState: .updateChecked) {
+            RootFeature()
+        } withDependencies: {
+            $0.checkAppUpdateUseCase.execute = { .success(.upToDate) }
+            $0.observeSessionExpiredUseCase.execute = { AsyncStream { $0.finish() } }
+            $0.observeFocusCompletionReportsUseCase.execute = { AsyncStream { $0.finish() } }
+            $0.fetchInternalTrafficUseCase.execute = { .success(false) }
+            $0.observeNetworkReconnectedUseCase.execute = { reconnections }
+            $0.ensureSignedInUseCase.execute = { results.withValue { $0.removeFirst() } }
+            $0.ignoreAccountPrefetch()
+            $0.fetchProfileUseCase.execute = { .success(.mock) }
+        }
+        store.exhaustivity = .off
+
+        let task = await store.send(.view(.task))
+        await store.send(.view(.onAppear))
+        await store.receive(\.effect.fetchProfileResponse)
+        #expect(store.state.needsSignInRetry)
+
+        reconnect.yield()
+        await store.receive(\.effect.networkReconnected)
+        #expect(!store.state.needsSignInRetry)
+        await store.receive(\.effect.fetchProfileResponse)
+        #expect(store.state.profile == .mock)
+
+        // 재시도가 끝난 뒤에는 다시 이어지거나 활성화돼도 로그인을 요청하지 않는다. 요청하면 빈 배열에서 꺼내다 실패한다.
+        reconnect.yield()
+        await store.receive(\.effect.networkReconnected)
+        await store.send(.view(.sceneActivated))
+        #expect(results.isEmpty)
+
+        await task.cancel()
+    }
+
     @Test func 프로필_조회에_실패해도_메인으로_넘어가고_다시_활성화되면_재시도한다() async {
         let results = LockIsolated<[Result<Profile, DomainError>]>([.failure(.offline), .success(.mock)])
         let store = TestStore(initialState: .updateChecked) {
@@ -934,6 +971,7 @@ struct RootFeatureTests {
             RootFeature()
         } withDependencies: {
             $0.observeSessionExpiredUseCase.execute = { events }
+            $0.observeNetworkReconnectedUseCase.execute = { AsyncStream { $0.finish() } }
             $0.observeFocusCompletionReportsUseCase.execute = { AsyncStream { $0.finish() } }
             $0.checkAppUpdateUseCase.execute = { .success(.upToDate) }
             $0.fetchInternalTrafficUseCase.execute = { .success(false) }
@@ -977,6 +1015,7 @@ struct RootFeatureTests {
         } withDependencies: {
             $0.checkAppUpdateUseCase.execute = { .success(.upToDate) }
             $0.observeSessionExpiredUseCase.execute = { AsyncStream { $0.finish() } }
+            $0.observeNetworkReconnectedUseCase.execute = { AsyncStream { $0.finish() } }
             $0.observeFocusCompletionReportsUseCase.execute = { AsyncStream { $0.finish() } }
             $0.fetchInternalTrafficUseCase.execute = { .success(isInternal) }
             $0.analyticsClient.setUserProperties = { value in properties.withValue { $0.append(value) } }
@@ -1210,6 +1249,7 @@ private func updateStore(
         $0.checkAppUpdateUseCase.execute = { result }
         $0.fetchInternalTrafficUseCase.execute = { .success(false) }
         $0.observeSessionExpiredUseCase.execute = { AsyncStream { $0.finish() } }
+        $0.observeNetworkReconnectedUseCase.execute = { AsyncStream { $0.finish() } }
         $0.observeFocusCompletionReportsUseCase.execute = { AsyncStream { $0.finish() } }
         $0.openURL = OpenURLEffect { url in
             onOpenURL(url)

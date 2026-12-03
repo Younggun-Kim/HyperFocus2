@@ -197,8 +197,7 @@ public struct FocusHomeFeature {
             return .merge(fetchSuggestions(), fetchClaimable(), observeSetting())
 
         case let .goalChanged(goal):
-            changeGoal(&state, to: goal)
-            guard !state.goal.isEmpty else { return .none }
+            guard changeGoal(&state, to: goal), !state.goal.isEmpty else { return .none }
             return trackGoalInput(&state, fromSuggestion: false)
 
         case let .goalSuggestionTapped(suggestion):
@@ -242,17 +241,18 @@ public struct FocusHomeFeature {
         }
     }
 
-    /// 최대 길이를 넘는 부분은 잘라 낸다. 붙여 넣은 긴 글도 앞부분은 남긴다.
-    private func changeGoal(_ state: inout State, to input: String) {
-        let goal = String(input.prefix(FocusSessionStart.maxGoalLength))
-        if goal != input {
+    /// 최대 길이를 넘는 입력은 받지 않고 알린다. 받았으면 true를 돌려준다.
+    private func changeGoal(_ state: inout State, to input: String) -> Bool {
+        guard input.count <= FocusSessionStart.maxGoalLength else {
             state.toast = Message.goalTooLong
+            return false
         }
-        state.goal = goal
+        state.goal = input
         // 고른 추천과 글이 달라지면 더 이상 그 추천을 고른 것이 아니다.
-        if goal != state.selectedGoal?.goal {
+        if input != state.selectedGoal?.goal {
             state.selectedGoal = nil
         }
+        return true
     }
 
     /// 추천을 고르면 목표와 함께 그때 쓴 시간도 고른다. 그 시간이 목록에 없으면 첫 시간을 고른다.
