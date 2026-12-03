@@ -411,10 +411,10 @@ public struct FocusHomeFeature {
     private func claim(_ session: FocusSession) -> Effect<Action> {
         .run { send in
             let result = await claimFocusSessionUseCase.execute(session.id)
-            if case .success = result {
-                analyticsClient.track(.claimPastSession(session))
+            if case let .success(claimed) = result {
+                analyticsClient.track(.claimPastSession(claimed))
             }
-            await send(.effect(.claimResponse(session.id, result)))
+            await send(.effect(.claimResponse(session.id, result.map { _ in })))
         }
     }
 }

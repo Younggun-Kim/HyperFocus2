@@ -50,8 +50,8 @@ public struct FocusSessionRepository: Sendable {
     public var fetchClaimableSessions: @Sendable () async -> Result<[FocusSession], DomainError> = {
         .failure(.unknown)
     }
-    /// 지난 세션의 집중 시간을 기록에 남긴다. 여러 번 보내도 한 번만 남는다.
-    public var claimSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<Void, DomainError> = { _ in
+    /// 지난 세션의 집중 시간을 기록에 남기고, 남긴 세션을 돌려준다. 여러 번 보내도 한 번만 남는다.
+    public var claimSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<FocusSession, DomainError> = { _ in
         .failure(.unknown)
     }
     /// 집중한 시간이 `minute`분에 닿았을 때 보여 줄 응원
