@@ -9,6 +9,8 @@ public struct ReviewPromptDecision: Sendable, Equatable {
         case distracted
         /// 이 버전에서 이미 물었다.
         case alreadyPromptedThisVersion
+        /// 물을 차례지만 이 기기의 사용은 내부 트래픽이다.
+        case internalTraffic
     }
 
     public var verdict: Verdict

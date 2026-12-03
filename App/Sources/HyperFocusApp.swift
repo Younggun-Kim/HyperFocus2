@@ -9,10 +9,11 @@ struct HyperFocusApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        let environment = AppEnvironment()
         DataModule.migrateLegacyStorage()
         // Store가 의존성에 처음 접근하기 전에 Data의 live 구현을 등록한다.
-        DataModule.bootstrap()
-        Self.prepareAnalytics(AppEnvironment())
+        DataModule.bootstrap(isInternalBuild: environment.isInternal)
+        Self.prepareAnalytics(environment)
     }
 
     @MainActor static let store = Store(initialState: RootFeature.State()) {

@@ -4,8 +4,8 @@
 
 ## 조립
 
-- `HyperFocusApp.init`에서 Store를 만들기 **전에** `DataModule.migrateLegacyStorage()`(원본 앱이 남긴 토큰과 보내지 못한 세션 완료를 옮긴다), 그다음 `DataModule.bootstrap()`을 호출한다. 순서와 위치를 옮기지 않는다. 이전이 늦으면 로그인 확인이 빈 키체인을 보고 새 익명 계정을 만든다.
-- 같은 자리에서 `prepareDependencies`로 `analyticsClient`에 Amplitude 구현을 넣고 환경 사용자 속성(`environment`, `is_internal`, `app_version`)을 보낸다. 무엇을 보낼지는 `AppEnvironment`가 정한다. 키가 비었거나 테스트 실행 중(유닛 테스트의 호스트, `-uiTesting` 인자로 띄운 앱)이면 넣지 않아 아무 데도 보내지 않는다. SDK 설정(세션 간격 90분, 자동 수집 범위)은 `AnalyticsClient+Amplitude.swift`에 있다.
+- `HyperFocusApp.init`에서 Store를 만들기 **전에** `DataModule.migrateLegacyStorage()`(원본 앱이 남긴 토큰과 보내지 못한 세션 완료를 옮긴다), 그다음 `DataModule.bootstrap(isInternalBuild:)`를 호출한다. `isInternalBuild`에는 `AppEnvironment.isInternal`을 넘긴다. 순서와 위치를 옮기지 않는다. 이전이 늦으면 로그인 확인이 빈 키체인을 보고 새 익명 계정을 만든다.
+- 같은 자리에서 `prepareDependencies`로 `analyticsClient`에 Amplitude 구현을 넣고 환경 사용자 속성(`environment`, `is_internal`, `app_version`)을 보낸다. 출시 빌드라도 설정에서 버전을 일곱 번 눌러 내부 테스터로 표시한 기기는 `RootFeature.task`가 `FetchInternalTrafficUseCase`로 `is_internal`을 다시 맞춘다. 내부 트래픽이면 앱 리뷰도 묻지 않는다(`ClaimReviewPromptUseCase`). 무엇을 보낼지는 `AppEnvironment`가 정한다. 키가 비었거나 테스트 실행 중(유닛 테스트의 호스트, `-uiTesting` 인자로 띄운 앱)이면 넣지 않아 아무 데도 보내지 않는다. SDK 설정(세션 간격 90분, 자동 수집 범위)은 `AnalyticsClient+Amplitude.swift`에 있다.
 - 세션 완료의 분석 이벤트(`complete_focus_session`, `end_focus_session`, `session_complete_*`)는 `RootFeature`가 `ObserveFocusCompletionReportsUseCase`를 `.task`에서 구독해 남긴다. 집중 화면에서 끝낸 것과 나중에 동기화한 것이 같은 길로 온다. 같은 세션을 만족도를 골라 다시 끝내도 한 번만 남긴다(`trackedCompletions`).
 - 분석 도구의 계정은 `RootFeature`가 맞춘다. 프로필을 받으면 `setUserID`와 `account_type`을, 로그아웃과 세션 만료 때는 `setUserID(nil)`을 보낸다. 비우는 일이 끝난 뒤에 새 계정을 받는다(`.concatenate`).
 - Feature는 `RootFeature`에서 조립하고, 화면 이동은 자식의 delegate 액션으로 처리한다.

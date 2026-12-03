@@ -157,6 +157,7 @@ struct RootFeature {
     @Dependency(\.observeFocusCompletionReportsUseCase) var observeFocusCompletionReportsUseCase
     @Dependency(\.registerPushTokenUseCase) var registerPushTokenUseCase
     @Dependency(\.syncPushTokenUseCase) var syncPushTokenUseCase
+    @Dependency(\.fetchInternalTrafficUseCase) var fetchInternalTrafficUseCase
     @Dependency(\.openURL) var openURL
     @Dependency(\.analyticsClient) var analyticsClient
 
@@ -288,7 +289,8 @@ struct RootFeature {
             return .merge(
                 observeSessionExpired(),
                 observeFocusCompletionReports(),
-                checkAppUpdate()
+                checkAppUpdate(),
+                markInternalTraffic()
             )
 
         case .sceneActivated:
@@ -460,6 +462,14 @@ struct RootFeature {
     private func track(_ event: AnalyticsEvent) -> Effect<Action> {
         .run { _ in
             analyticsClient.track(event)
+        }
+    }
+
+    /// 내부 테스터로 표시한 기기도 실사용 지표에서 걸러 볼 수 있게 사용자 속성을 맞춘다.
+    private func markInternalTraffic() -> Effect<Action> {
+        .run { _ in
+            guard case let .success(isInternal) = await fetchInternalTrafficUseCase.execute() else { return }
+            analyticsClient.setUserProperties([AnalyticsUserProperty.isInternal: .bool(isInternal)])
         }
     }
 

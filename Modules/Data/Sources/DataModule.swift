@@ -16,7 +16,8 @@ public enum DataModule {
     /// 코드에서 직접 참조하지 않으면 링커가 Data의 구현 파일을 바이너리에 넣지 않는다.
     /// 여기서 각 Repository의 `liveValue`를 하나씩 명시해 링크와 등록을 함께 보장한다.
     /// 빈 함수로는 안 된다. 새 Repository를 추가하면 반드시 이 목록에도 추가한다.
-    public static func bootstrap() {
+    /// - Parameter isInternalBuild: 실사용자가 아닌 빌드(개발 빌드, 시뮬레이터, TestFlight)다.
+    public static func bootstrap(isInternalBuild: Bool) {
         prepareDependencies {
             $0.sampleRepository = SampleRepository.liveValue
             $0.settingRepository = SettingRepository.liveValue
@@ -31,6 +32,7 @@ public enum DataModule {
             $0.reviewPromptRepository = ReviewPromptRepository.liveValue
             $0.surveyRepository = SurveyRepository.liveValue
             $0.pushTokenRepository = PushTokenRepository.liveValue
+            $0.internalTrafficRepository = .live(store: InternalTesterStore(), isInternalBuild: isInternalBuild)
         }
     }
 }
