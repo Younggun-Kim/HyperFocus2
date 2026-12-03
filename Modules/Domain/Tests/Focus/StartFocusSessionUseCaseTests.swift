@@ -126,7 +126,7 @@ struct StartFocusSessionUseCaseTests {
             $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(error) }
             $0.focusSessionRepository.resumeSession = { id in
                 resumed.withValue { $0.append(id) }
-                return .success(())
+                return .success(nil)
             }
         }
 
@@ -151,7 +151,7 @@ struct StartFocusSessionUseCaseTests {
                 abandonCount.withValue { $0 += 1 }
                 return .success(())
             }
-            $0.focusSessionRepository.resumeSession = { _ in .success(()) }
+            $0.focusSessionRepository.resumeSession = { _ in .success(nil) }
         }
 
         #expect(result == .success(running))
@@ -271,7 +271,7 @@ struct StartFocusSessionUseCaseTests {
             $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
             $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
             $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(.invalid(statusCode: nil)) }
-            $0.focusSessionRepository.resumeSession = { _ in .success(()) }
+            $0.focusSessionRepository.resumeSession = { _ in .success(nil) }
         }
 
         #expect(result == .success(StartedFocusSession(session: staleSession)))

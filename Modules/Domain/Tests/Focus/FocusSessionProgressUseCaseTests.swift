@@ -1,5 +1,6 @@
 import Dependencies
 import Domain
+import Foundation
 import Testing
 
 /// 멈춤, 다시 시작, 진행 기록 UseCase는 지금 Repository에 위임만 한다. 위임이 끊기지 않았는지 확인한다.
@@ -19,19 +20,21 @@ struct FocusSessionProgressUseCaseTests {
         #expect(received.value == "session-1")
     }
 
-    @Test func 다시_시작은_세션_ID를_저장소에_넘긴다() async throws {
+    @Test func 다시_시작은_세션_ID를_저장소에_넘기고_다시_시작한_세션을_돌려준다() async throws {
         let received = LockIsolated<String?>(nil)
+        let resumed = FocusSession(id: "session-1", actualDurationSeconds: 120, startedAt: Date(timeIntervalSince1970: 0))
 
-        try await withDependencies {
+        let session = try await withDependencies {
             $0.focusSessionRepository.resumeSession = { id in
                 received.setValue(id)
-                return .success(())
+                return .success(resumed)
             }
         } operation: {
             try await ResumeFocusSessionUseCase.liveValue.execute("session-1").get()
         }
 
         #expect(received.value == "session-1")
+        #expect(session == resumed)
     }
 
     @Test func 진행_기록은_세션_ID와_집중한_시간을_저장소에_넘긴다() async throws {

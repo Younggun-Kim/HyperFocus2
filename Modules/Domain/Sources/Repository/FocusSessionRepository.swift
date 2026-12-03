@@ -22,7 +22,8 @@ public struct FocusSessionRepository: Sendable {
     public var pauseSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<Void, DomainError> = { _ in
         .failure(.unknown)
     }
-    public var resumeSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<Void, DomainError> = { _ in
+    /// 다시 시작한 세션을 돌려준다. 기기에서 만든 세션은 서버에 없어 nil이다.
+    public var resumeSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<FocusSession?, DomainError> = { _ in
         .failure(.unknown)
     }
     /// 지금까지 집중한 시간(초)을 남긴다. 끝을 보고하지 못해도 이 값은 서버에 남는다.

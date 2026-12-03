@@ -489,10 +489,11 @@ public struct FocusSessionDetailFeature {
         guard state.isRunning else { return timer }
         return .merge(
             timer,
-            .run { [id = state.session.id] _ in
-                _ = await resumeFocusSessionUseCase.execute(id)
-            },
-            wasRunning ? .none : track(.sessionResume(state.session, elapsedSeconds: state.elapsedSeconds))
+            .run { [session = state.session] _ in
+                let result = await resumeFocusSessionUseCase.execute(session.id)
+                guard !wasRunning, case let .success(resumed) = result else { return }
+                analyticsClient.track(.sessionResume(session, elapsedSeconds: resumed?.actualDurationSeconds ?? 0))
+            }
         )
     }
 

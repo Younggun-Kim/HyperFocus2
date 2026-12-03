@@ -121,7 +121,7 @@ struct FocusSessionDetailFeatureTests {
         let store = makeStore(initialState: FocusSessionDetailFeature.State(session: session, isRestored: true)) {
             $0.resumeFocusSessionUseCase.execute = { id in
                 resumed.withValue { $0.append(id) }
-                return .success(())
+                return .success(nil)
             }
         }
 
