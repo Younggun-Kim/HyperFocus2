@@ -21,7 +21,7 @@
 
 ## 설정과 비밀값
 
-- 환경별 값은 `Configs/{Debug,Release}.xcconfig` → 빌드 설정 → Info.plist 순서로 흘려보낸다(예: `APP_DISPLAY_NAME`, `APP_GROUP_ID`, `API_BASE_URL`, `APP_ENVIRONMENT`). entitlements로 가는 값도 같다(`APS_ENVIRONMENT` → `aps-environment`). 코드에 `#if DEBUG`로 하드코딩하지 않는다.
+- 환경별 값은 `Configs/{Debug,Release}.xcconfig` → 빌드 설정 → Info.plist 순서로 흘려보낸다(예: `APP_DISPLAY_NAME`, `APP_GROUP_ID`, `API_BASE_URL`, `APP_ENVIRONMENT`). entitlements로 가는 값도 같다(`APS_ENVIRONMENT` → `aps-environment`). 번들 ID도 같다: 앱과 위젯은 `Module.appBundleId`에 `APP_BUNDLE_ID_SUFFIX`(Debug `.dev`, Release 빈 값)를 붙여 개발 빌드와 출시 앱을 따로 설치한다. 코드에 `#if DEBUG`로 하드코딩하지 않는다.
 - xcconfig에 키를 추가하면 파일 끝 줄바꿈을 확인한다. 없으면 값이 에러 없이 빈 문자열이 된다.
 - 비밀값은 커밋하지 않는다. gitignore된 `Configs/Secrets.xcconfig`에 두고 각 xcconfig가 `#include? "Secrets.xcconfig"`로 선택적으로 포함한다. 키 목록은 `Configs/Secrets.xcconfig.example`에 있다. Amplitude 키는 `AMPLITUDE_API_KEY_DEBUG` / `AMPLITUDE_API_KEY_RELEASE`로 나누고, 두 값은 서로 다른 Amplitude 프로젝트여야 한다. 키가 빈 채로 아카이브하면 `Check Secrets` 빌드 단계가 실패한다(`Project.swift`). (미적용) CI는 GitHub Secrets로 이 파일을 만든다.
 - 버전(`MARKETING_VERSION`)과 빌드 번호(`CURRENT_PROJECT_VERSION`)는 매니페스트나 xcconfig에서 관리한다. Xcode UI에서 바꾸지 않는다(생성물이라 사라진다).

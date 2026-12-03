@@ -8,15 +8,15 @@ let project = Project(
         // MARK: - App
         .target(
             name: "HyperFocus",
-            destinations: .iOS,
+            destinations: Module.destinations,
             product: .app,
-            bundleId: Module.bundleIdPrefix,
+            bundleId: Module.appBundleId,
             deploymentTargets: Module.deploymentTargets,
             infoPlist: .extendingDefault(
                 with: [
+                    // Splash 첫 화면과 같은 배경색(#121619). 색은 App/Resources의 에셋에 있다.
                     "UILaunchScreen": [
-                        "UIColorName": "",
-                        "UIImageName": "",
+                        "UIColorName": "LaunchScreenBackground",
                     ],
                     "CFBundleDisplayName": "$(APP_DISPLAY_NAME)",
                     "API_BASE_URL": "$(API_BASE_URL)",
@@ -91,9 +91,9 @@ let project = Project(
         // 홈 화면 위젯과 Live Activity. 앱과는 App Group 저장소(WidgetShared)로만 이어진다.
         .target(
             name: "HyperFocusWidget",
-            destinations: .iOS,
+            destinations: Module.destinations,
             product: .appExtension,
-            bundleId: "\(Module.bundleIdPrefix).widget",
+            bundleId: "\(Module.appBundleId).widget",
             deploymentTargets: Module.deploymentTargets,
             infoPlist: .extendingDefault(
                 with: [
@@ -123,7 +123,7 @@ let project = Project(
         ),
         .target(
             name: "HyperFocusTests",
-            destinations: .iOS,
+            destinations: Module.destinations,
             product: .unitTests,
             bundleId: "\(Module.bundleIdPrefix).tests",
             deploymentTargets: Module.deploymentTargets,
@@ -146,7 +146,7 @@ let project = Project(
         ),
         .target(
             name: "HyperFocusUITests",
-            destinations: .iOS,
+            destinations: Module.destinations,
             product: .uiTests,
             bundleId: "\(Module.bundleIdPrefix).uitests",
             deploymentTargets: Module.deploymentTargets,
