@@ -45,7 +45,9 @@ struct FocusTimerAnalyticsTests {
             $0.fetchClaimableSessionsUseCase.execute = { .success([]) }
             $0.observeSettingUseCase.execute = { AsyncStream { $0.finish() } }
             $0.startFocusSessionUseCase.execute = { _ in start.map { StartedFocusSession(session: $0, cleanedUpSession: cleanedUp) } }
-            $0.claimFocusSessionUseCase.execute = { _ in .success(()) }
+            $0.claimFocusSessionUseCase.execute = { id in
+                .success(FocusSession(id: id, actualDurationSeconds: 2800, startedAt: Fixture.startedAt))
+            }
             $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
         }
         store.exhaustivity = .off
@@ -208,7 +210,7 @@ struct FocusTimerAnalyticsTests {
         #expect(event("start_focus_session")?.properties["is_offline"] == true)
     }
 
-    @Test func 지난_세션을_되찾으면_되찾은_시간을_남긴다() async {
+    @Test func 지난_세션을_되찾으면_서버가_남긴_시간을_남긴다() async {
         var state = loadedHome
         state.claimable = FocusSession(id: "claimable-1", actualDurationSeconds: 2764, startedAt: Fixture.startedAt)
         let store = makeHomeStore(state)
@@ -217,7 +219,7 @@ struct FocusTimerAnalyticsTests {
         await store.finish()
 
         #expect(events.value == [
-            AnalyticsEvent("claim_past_session", properties: ["session_id": "claimable-1", "actual_duration": 2764]),
+            AnalyticsEvent("claim_past_session", properties: ["session_id": "claimable-1", "actual_duration": 2800]),
         ])
     }
 

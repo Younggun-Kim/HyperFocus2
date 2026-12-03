@@ -163,11 +163,12 @@ struct FocusSessionRepositoryTests {
         #expect(endpoint.path == "/api/v1/focus/claimable")
     }
 
-    @Test func 되찾기는_세션_경로로_보낸다() async throws {
+    @Test func 되찾기는_세션_경로로_보내고_남긴_세션을_Entity로_바꾼다() async throws {
         let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
 
-        try await makeRepository(service).claimSession("session-1").get()
+        let session = try await makeRepository(service).claimSession("session-1").get()
 
+        #expect(session == Self.session)
         let endpoint = try #require(service.endpoints.first as? FocusAPI.Claim)
         #expect(endpoint.path == "/api/v1/focus/session-1/claim")
         #expect(endpoint.method == .post)

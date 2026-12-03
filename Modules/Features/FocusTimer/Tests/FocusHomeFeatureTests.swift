@@ -432,7 +432,7 @@ struct FocusHomeFeatureTests {
         let store = makeStore(initialState: state) {
             $0.claimFocusSessionUseCase.execute = { id in
                 received.setValue(id)
-                return .success(())
+                return .success(Fixture.claimable)
             }
         }
 

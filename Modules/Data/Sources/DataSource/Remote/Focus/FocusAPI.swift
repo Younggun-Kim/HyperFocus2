@@ -129,7 +129,7 @@ enum FocusAPI {
 
     /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
     struct Claim: APIEndpoint, Equatable {
-        typealias Response = EmptyResponse
+        typealias Response = FocusSessionDTO
 
         let sessionID: String
 
