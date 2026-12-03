@@ -76,7 +76,6 @@ public struct FocusSessionDetailView: View {
                     onSelect: { store.send(.view(.abandonReasonTapped($0))) }
                 )
                 .presentationDragIndicator(.visible)
-                .presentationDetents([.medium])
             case .soundPicker:
                 SoundPickerSheet(
                     backgrounds: store.sounds?.backgrounds ?? [],

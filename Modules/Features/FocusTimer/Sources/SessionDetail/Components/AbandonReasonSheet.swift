@@ -30,6 +30,9 @@ struct AbandonReasonSheet: View {
             }
         }
         .padding(.horizontal, 24)
+        .padding(.top, 40)
+        .padding(.bottom, 16)
+        .fittedSheet()
     }
 }
 

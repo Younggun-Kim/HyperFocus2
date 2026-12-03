@@ -14,9 +14,6 @@ struct SessionCompletedSheet: View {
     /// 공유할 이미지. 시트가 뜰 때 한 번 만든다. 만들지 못하면 공유 버튼을 그리지 않는다.
     @State private var shareImage: Image?
 
-    /// 내용의 높이. 시트 높이를 여기에 맞춘다.
-    @State private var contentHeight: CGFloat = 0
-
     var body: some View {
         VStack(spacing: 0) {
             Text("Dopamine Shower! \nFeels good, right? 🚿")
@@ -68,9 +65,7 @@ struct SessionCompletedSheet: View {
         .padding(.horizontal, 24)
         .padding(.top, 40)
         .padding(.bottom, 16)
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-        .presentationDetents([.height(contentHeight)])
+        .fittedSheet()
         .task(id: shareCard) {
             shareImage = FocusShareCard(content: shareCard).rendered()
         }
