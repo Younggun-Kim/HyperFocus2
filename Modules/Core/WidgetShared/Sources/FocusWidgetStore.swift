@@ -38,6 +38,21 @@ public struct FocusWidgetStore: @unchecked Sendable {
         write(quickStart, Key.quickStart)
     }
 
+    /// 원본 앱이 App Group에 남긴 값을 옮기고 옛 키를 지운다. 앱이 저장소를 쓰기 전에 한 번 부른다.
+    ///
+    /// 마지막으로 시작한 목표와 시간만 옮긴다. 세션 상태는 원본 앱의 세션이 끝나면 의미가 없어 지운다.
+    /// 새 키에 이미 값이 있으면 그 값을 둔다.
+    public func migrateLegacyValues() {
+        defer { LegacyKey.all.forEach(defaults.removeObject(forKey:)) }
+
+        guard defaults.data(forKey: Key.quickStart) == nil,
+              let legacy = read(LegacyQuickStart.self, LegacyKey.lastSessionParams),
+              legacy.durationSeconds > 0
+        else { return }
+        let goal = legacy.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        save(FocusQuickStart(goal: goal.isEmpty ? nil : goal, durationSeconds: legacy.durationSeconds))
+    }
+
     private func read<Value: Decodable>(_ type: Value.Type, _ key: String) -> Value? {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
     }
@@ -46,4 +61,17 @@ public struct FocusWidgetStore: @unchecked Sendable {
         guard let data = try? JSONEncoder().encode(value) else { return }
         defaults.set(data, forKey: key)
     }
+}
+
+// MARK: - 원본 앱의 저장 형식
+
+private enum LegacyKey {
+    static let lastSessionParams = "widgetLastSessionParams"
+    static let all = [lastSessionParams, "widgetSessionState", "widgetSessionEndDate", "widgetSessionTitle"]
+}
+
+/// 원본 앱 `WidgetLastSessionParams`의 저장 형식. `inputMethod`는 읽지 않는다.
+private struct LegacyQuickStart: Decodable {
+    let name: String
+    let durationSeconds: Int
 }

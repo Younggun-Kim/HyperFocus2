@@ -2,11 +2,13 @@ import Dependencies
 import Domain
 
 public enum DataModule {
-    /// 원본 앱이 남긴 토큰과 보내지 못한 세션 완료를 이 앱의 저장소로 옮긴다.
+    /// 원본 앱이 남긴 토큰, 보내지 못한 세션 완료, 고른 배경음, 리뷰 요청 기록을 이 앱의 저장소로 옮긴다.
     public static func migrateLegacyStorage() {
         LegacyStorageMigration(
             tokenStorage: KeychainTokenStorage(),
-            completionStore: PendingCompletionStore()
+            completionStore: PendingCompletionStore(),
+            soundSelectionStore: SoundSelectionStore(),
+            reviewPromptStore: ReviewPromptStore()
         ).run()
     }
 

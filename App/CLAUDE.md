@@ -4,7 +4,7 @@
 
 ## 조립
 
-- `HyperFocusApp.init`에서 Store를 만들기 **전에** `DataModule.migrateLegacyStorage()`, 그다음 `DataModule.bootstrap`을 호출한다. 순서와 위치를 옮기지 않는다. 이전이 늦으면 로그인 확인이 빈 키체인을 보고 새 익명 계정을 만든다.
+- `HyperFocusApp.init`에서 Store를 만들기 **전에** `DataModule.migrateLegacyStorage()`와 `FocusWidgetStore.shared.migrateLegacyValues()`, 그다음 `DataModule.bootstrap`을 호출한다. 순서와 위치를 옮기지 않는다. 이전이 늦으면 로그인 확인이 빈 키체인을 보고 새 익명 계정을 만들고, 원본 앱의 값보다 새로 쓴 값이 먼저 자리를 차지한다.
 - 테스트 실행 중(유닛 테스트의 호스트, `-uiTesting` 인자로 띄운 앱)에는 Amplitude 구현을 넣지 않고 APNs에도 등록하지 않는다. 새 외부 연동도 같게 한다.
 - 분석 도구의 계정 식별(`setUserID`)은 `RootFeature`만 한다.
 - 세션 완료의 분석 이벤트는 `RootFeature`가 `ObserveFocusCompletionReportsUseCase`를 구독해 남긴다. Feature에서 보내지 않는다. 집중 화면에서 끝낸 것과 나중에 동기화한 것이 같은 길로 와야 빠지거나 두 번 남지 않는다.

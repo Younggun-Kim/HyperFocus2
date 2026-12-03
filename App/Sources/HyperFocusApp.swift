@@ -3,6 +3,7 @@ import ComposableArchitecture
 import Data
 import os
 import SwiftUI
+import WidgetShared
 
 @main
 struct HyperFocusApp: App {
@@ -11,6 +12,7 @@ struct HyperFocusApp: App {
     init() {
         let environment = AppEnvironment()
         DataModule.migrateLegacyStorage()
+        FocusWidgetStore.shared.migrateLegacyValues()
         // Store가 의존성에 처음 접근하기 전에 Data의 live 구현을 등록한다.
         DataModule.bootstrap(isInternalBuild: environment.isInternal)
         Self.prepareAnalytics(environment)
