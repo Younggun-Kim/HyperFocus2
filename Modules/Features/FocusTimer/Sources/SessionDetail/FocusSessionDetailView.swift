@@ -71,7 +71,6 @@ public struct FocusSessionDetailView: View {
                     onFeedback: { store.send(.view(.feedbackTapped)) }
                 )
                 .presentationDragIndicator(.visible)
-                .presentationDetents([.large])
             case .abandonReason:
                 AbandonReasonSheet(
                     onSelect: { store.send(.view(.abandonReasonTapped($0))) }
