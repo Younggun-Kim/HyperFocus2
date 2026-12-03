@@ -254,7 +254,7 @@ public struct FocusSessionDetailFeature {
             return resume(&state)
 
         case .pauseTapped:
-            // 이미 멈춰 있으면 남기지 않는다. 완료 버튼도 타이머를 멈추지만 사용자가 멈춘 것이 아니다.
+            // 이미 멈춰 있으면 남기지 않는다.
             let wasRunning = state.isRunning
             let pause = pause(&state)
             guard wasRunning else { return pause }
@@ -627,8 +627,10 @@ public struct FocusSessionDetailFeature {
     // MARK: - 끝내기
 
     /// 타이머를 멈추고 어떻게 끝낼지 묻는다. 남은 시간이 없으면 묻지 않고 완료 시트를 띄운다.
+    /// 돌던 타이머를 멈췄으면 멈춤도 남긴다.
     private func askToWrapUp(_ state: inout State) -> Effect<Action> {
         guard !state.isEnding else { return .none }
+        let wasRunning = state.isRunning
         let pause = pause(&state)
         guard state.remainingSeconds > 0 else {
             return .merge(pause, showTimeUp(&state))
@@ -639,7 +641,15 @@ public struct FocusSessionDetailFeature {
             elapsedSeconds: state.elapsedSeconds,
             isEarly: state.isEarly
         )
-        return .merge(pause, track(alert))
+        guard wasRunning else { return .merge(pause, track(alert)) }
+        let sessionPause = AnalyticsEvent.sessionPause(state.session, elapsedSeconds: state.elapsedSeconds)
+        return .merge(
+            pause,
+            .run { _ in
+                analyticsClient.track(alert)
+                analyticsClient.track(sessionPause)
+            }
+        )
     }
 
     private func complete(_ state: inout State, thenRest: Bool) -> Effect<Action> {

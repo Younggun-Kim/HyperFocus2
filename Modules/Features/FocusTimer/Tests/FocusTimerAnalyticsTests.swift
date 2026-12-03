@@ -290,7 +290,7 @@ struct FocusTimerAnalyticsTests {
     }
 
     @Test(arguments: [(60, "under_3m"), (200, "over_3m")])
-    func 완료_버튼은_멈춤이_아니라_끝낼지_묻는_알림으로_남긴다(elapsed: Int, alertType: String) async {
+    func 돌던_타이머에서_완료_버튼을_누르면_끝낼지_묻는_알림과_멈춤을_남긴다(elapsed: Int, alertType: String) async {
         let store = makeDetailStore(detailState(elapsed: elapsed, isRunning: true))
 
         await store.send(.view(.checkTapped))
@@ -301,7 +301,20 @@ struct FocusTimerAnalyticsTests {
                 "view_stop_alert",
                 properties: ["session_id": "session-1", "alert_type": .string(alertType), "elapsed_time": .int(elapsed)]
             ),
+            AnalyticsEvent(
+                "session_pause",
+                properties: ["session_id": "session-1", "elapsed_time": .int(elapsed), "source": "app"]
+            ),
         ])
+    }
+
+    @Test func 멈춘_타이머에서_완료_버튼을_누르면_멈춤을_다시_남기지_않는다() async {
+        let store = makeDetailStore(detailState(elapsed: 60, isRunning: false))
+
+        await store.send(.view(.checkTapped))
+        await store.finish()
+
+        #expect(names == ["view_stop_alert"])
     }
 
     @Test(arguments: [(60, "warm_up"), (200, "external")])
