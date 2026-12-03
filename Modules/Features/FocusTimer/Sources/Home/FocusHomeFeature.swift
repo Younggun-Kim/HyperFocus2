@@ -287,8 +287,11 @@ public struct FocusHomeFeature {
     ) async -> Result<FocusSession, DomainError> {
         let result = await startFocusSessionUseCase.execute(request)
         switch result {
-        case let .success(session):
-            analyticsClient.track(.startFocusSession(session, context: context))
+        case let .success(started):
+            if let cleanedUp = started.cleanedUpSession {
+                analyticsClient.track(.endFocusSessionZombieCleanup(cleanedUp))
+            }
+            analyticsClient.track(.startFocusSession(started.session, context: context))
         case .failure(.cancelled):
             break
         case let .failure(error):
@@ -296,7 +299,7 @@ public struct FocusHomeFeature {
                 .startFocusFailed(reason: error.analyticsReason, targetDurationSeconds: request.targetDurationSeconds)
             )
         }
-        return result
+        return result.map(\.session)
     }
 
     /// 목표를 건드린 것은 화면이 보일 때마다 한 번만 남긴다.

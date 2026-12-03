@@ -9,10 +9,19 @@ import Testing
 struct SurveyAnalyticsTests {
     private let events = LockIsolated<[AnalyticsEvent]>([])
 
-    private func makeStore(_ state: PmfSurveyFeature.State = .init()) -> TestStoreOf<PmfSurveyFeature> {
+    /// 설문지가 떠 있는 상태에서 시작한다. 답을 보내는 것은 부모(`SurveyFeature`)다.
+    private func makeStore(
+        _ pmf: PmfSurveyFeature.State = .init(),
+        submit: Result<Void, DomainError> = .success(())
+    ) -> TestStoreOf<SurveyFeature> {
+        var state = SurveyFeature.State()
+        state.pmf = pmf
+        state.isPrompted = true
         let store = TestStore(initialState: state) {
-            PmfSurveyFeature()
+            SurveyFeature()
         } withDependencies: { [events] in
+            $0.submitPmfSurveyUseCase.execute = { _, _ in submit }
+            $0.submitPmfFollowUpUseCase.execute = { _, _ in submit }
             $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
         }
         store.exhaustivity = .off
@@ -31,8 +40,8 @@ struct SurveyAnalyticsTests {
     @Test func 답만_고르고_내면_적지_않은_것으로_남긴다() async {
         let store = makeStore()
 
-        await store.send(.view(.answerTapped(.notDisappointed)))
-        await store.send(.view(.submitTapped))
+        await store.send(.pmf(.presented(.view(.answerTapped(.notDisappointed)))))
+        await store.send(.pmf(.presented(.view(.submitTapped))))
         await store.finish()
 
         #expect(events.value == submitted(answer: "NOT_DISAPPOINTED", written: false, source: "none"))
@@ -41,9 +50,9 @@ struct SurveyAnalyticsTests {
     @Test func 보기를_눌러_채웠으면_chip으로_남긴다() async {
         let store = makeStore()
 
-        await store.send(.view(.answerTapped(.veryDisappointed)))
-        await store.send(.view(.choiceTapped("It keeps me on task")))
-        await store.send(.view(.submitTapped))
+        await store.send(.pmf(.presented(.view(.answerTapped(.veryDisappointed)))))
+        await store.send(.pmf(.presented(.view(.choiceTapped("It keeps me on task")))))
+        await store.send(.pmf(.presented(.view(.submitTapped))))
         await store.finish()
 
         #expect(events.value == submitted(answer: "VERY_DISAPPOINTED", written: true, source: "chip"))
@@ -52,11 +61,21 @@ struct SurveyAnalyticsTests {
     @Test func 보기를_고른_뒤_고쳐_적었으면_typed로_남긴다() async {
         let store = makeStore(PmfSurveyFeature.State(followUpTo: .somewhatDisappointed))
 
-        await store.send(.view(.choiceTapped("More sounds")))
-        await store.send(.view(.commentChanged("More sounds, please")))
-        await store.send(.view(.submitTapped))
+        await store.send(.pmf(.presented(.view(.choiceTapped("More sounds")))))
+        await store.send(.pmf(.presented(.view(.commentChanged("More sounds, please")))))
+        await store.send(.pmf(.presented(.view(.submitTapped))))
         await store.finish()
 
         #expect(events.value == submitted(answer: "SOMEWHAT_DISAPPOINTED", written: true, source: "typed"))
+    }
+
+    @Test func 서버가_답을_받지_못하면_남기지_않는다() async {
+        let store = makeStore(submit: .failure(.offline))
+
+        await store.send(.pmf(.presented(.view(.answerTapped(.notDisappointed)))))
+        await store.send(.pmf(.presented(.view(.submitTapped))))
+        await store.finish()
+
+        #expect(events.value.isEmpty)
     }
 }

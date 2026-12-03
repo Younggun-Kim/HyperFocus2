@@ -59,7 +59,7 @@ actor FocusCompletionSynchronizer {
         case let .success(accepted):
             store.remove(record)
             notify(record, .recorded(accepted: accepted))
-            return .success(.recorded)
+            return .success(.recorded(accepted: accepted))
         case let .failure(error) where error.isRejection:
             store.remove(record)
             return .failure(error)

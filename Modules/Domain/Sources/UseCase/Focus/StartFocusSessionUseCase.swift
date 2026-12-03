@@ -10,10 +10,11 @@ import DependenciesMacros
 /// 서버에 닿지 못하면 기기에서 세션을 만들어 타이머는 돌게 한다. 이 세션은 끝낼 때 서버에 올린다.
 ///
 /// 마지막으로 쓴 배경음을 함께 알린다. 설치하고 처음 시작할 때는 아직 쓴 배경음이 없어 비어 간다.
+/// 남은 세션을 정리했으면 결과에 함께 담는다.
 @DependencyClient
 public struct StartFocusSessionUseCase: Sendable {
-    public var execute: @Sendable (_ request: FocusSessionStart) async -> Result<FocusSession, DomainError> = { _ in
-        .failure(.unknown)
+    public var execute: @Sendable (_ request: FocusSessionStart) async -> Result<StartedFocusSession, DomainError> = {
+        _ in .failure(.unknown)
     }
 }
 
@@ -47,23 +48,27 @@ extension StartFocusSessionUseCase: DependencyKey {
                 return .success(session)
             }
 
+            let started = { (session: FocusSession) in StartedFocusSession(session: session) }
             let result = await start()
-            guard result == .failure(.conflict) else { return result }
+            guard result == .failure(.conflict) else { return result.map(started) }
 
             // 남은 세션을 찾지 못하면 처음 실패(conflict)를 그대로 알린다.
-            guard case let .success(staleSession) = await repository.fetchCurrentSession() else { return result }
+            guard case let .success(staleSession) = await repository.fetchCurrentSession() else { return result.map(started) }
             // 남은 세션이 어떤 배경음을 썼는지는 알 수 없어 비워 보낸다.
             if case let .failure(error) = await repository.abandonSession(staleSession, .staleCleanup, nil) {
-                guard !error.isServerUnreachable else { return .success(startOnDevice()) }
+                guard !error.isServerUnreachable else { return .success(started(startOnDevice())) }
                 guard error != .cancelled else { return .failure(error) }
-                return await takeOver(staleSession)
+                return await takeOver(staleSession).map(started)
             }
 
+            let cleanedUp = { (session: FocusSession) in
+                StartedFocusSession(session: session, cleanedUpSession: staleSession)
+            }
             let retry = await start()
-            guard retry == .failure(.conflict) else { return retry }
+            guard retry == .failure(.conflict) else { return retry.map(cleanedUp) }
             // 정리했는데도 막혔다. 그사이 다른 세션이 시작됐다.
-            guard case let .success(running) = await repository.fetchCurrentSession() else { return retry }
-            return await takeOver(running)
+            guard case let .success(running) = await repository.fetchCurrentSession() else { return retry.map(cleanedUp) }
+            return await takeOver(running).map(cleanedUp)
         }
     )
     public static let testValue = Self()

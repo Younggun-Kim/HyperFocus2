@@ -31,8 +31,9 @@ public struct FocusSessionDetailFeature {
         var isEnding = false
         /// 시간이 다 돼 완주를 알아서 보고했다. 한 번만 보낸다.
         var hasReportedTimerFinish = false
-        /// 그 보고가 서버 기록에 남았다. 완료 시트에서는 만족도를 골랐을 때만 다시 보낸다.
-        var isRecorded = false
+        /// 그 보고가 서버 기록에 남았으면 서버가 완료로 인정했는지. 남지 않았으면 nil이다.
+        /// 남았으면 완료 시트에서는 만족도를 골랐을 때만 다시 보낸다.
+        var recordedAccepted: Bool?
         /// 화면 아래에 잠깐 띄우는 안내. 뷰가 시간이 지나면 `toastDismissed`로 지운다.
         var toast: String?
         @Presents var alert: AlertState<Alert>?
@@ -393,8 +394,8 @@ public struct FocusSessionDetailFeature {
 
         case let .timerFinishReportResponse(result):
             // 알리지 않는다. 기록에 남지 않았으면 완료 시트에서 끝낼 때 다시 보낸다.
-            if case .success(.recorded) = result {
-                state.isRecorded = true
+            if case let .success(.recorded(accepted)) = result {
+                state.recordedAccepted = accepted
             }
             return .none
 
@@ -404,8 +405,8 @@ public struct FocusSessionDetailFeature {
             return .run { [satisfaction = state.satisfaction] send in
                 await audioPlayer.stopAll()
                 await focusWidget.update(.ready)
-                // 서버 기록에 남은 세션만 좋은 경험으로 센다.
-                if outcome == .recorded {
+                // 서버가 완료로 인정한 세션만 좋은 경험으로 센다.
+                if outcome == .recorded(accepted: true) {
                     await askAfterCompletion(satisfaction)
                 }
                 await send(.delegate(end))
@@ -645,9 +646,9 @@ public struct FocusSessionDetailFeature {
         state.isEnding = true
         state.sheet = nil
         // 이미 서버 기록에 남은 세션은 만족도를 골랐을 때만 그것을 남기려고 다시 보낸다.
-        let isRecorded = state.isRecorded
-        guard !isRecorded || state.satisfaction != nil else {
-            return .send(.effect(.completeResponse(.success(.recorded), thenRest: thenRest)))
+        let recorded = state.recordedAccepted.map(FocusCompletionOutcome.recorded(accepted:))
+        if let recorded, state.satisfaction == nil {
+            return .send(.effect(.completeResponse(.success(recorded), thenRest: thenRest)))
         }
         let completion = FocusSessionCompletion(
             actualDurationSeconds: state.elapsedSeconds,
@@ -657,7 +658,7 @@ public struct FocusSessionDetailFeature {
         return .run { [session = state.session] send in
             let result = await completeFocusSessionUseCase.execute(session, completion)
             // 만족도를 남기지 못했어도 세션은 이미 기록돼 있다.
-            await send(.effect(.completeResponse(isRecorded ? .success(.recorded) : result, thenRest: thenRest)))
+            await send(.effect(.completeResponse(recorded.map { .success($0) } ?? result, thenRest: thenRest)))
         }
     }
 

@@ -2,7 +2,7 @@ import Analytics
 import Domain
 
 /// 이어지는 질문의 답을 어떻게 채웠는지
-enum PmfCommentSource: String, Sendable {
+public enum PmfCommentSource: String, Sendable {
     /// 보기를 눌렀다.
     case choice = "chip"
     case typed

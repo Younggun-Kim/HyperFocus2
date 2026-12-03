@@ -20,11 +20,18 @@ struct StartFocusSessionUseCaseTests {
         startedAt: Date(timeIntervalSince1970: 0)
     )
 
-    /// 마지막으로 쓴 배경음을 정해 두고 시작한다.
+    /// 마지막으로 쓴 배경음을 정해 두고 시작한다. 시작한 세션만 본다.
     private func start(
         lastUsedBackgroundID: Result<FocusSound.ID?, DomainError> = .success(nil),
         _ updateValues: (inout DependencyValues) -> Void
     ) async -> Result<FocusSession, DomainError> {
+        await started(lastUsedBackgroundID: lastUsedBackgroundID, updateValues).map(\.session)
+    }
+
+    private func started(
+        lastUsedBackgroundID: Result<FocusSound.ID?, DomainError> = .success(nil),
+        _ updateValues: (inout DependencyValues) -> Void
+    ) async -> Result<StartedFocusSession, DomainError> {
         await withDependencies {
             $0.focusSoundRepository.fetchLastUsedBackgroundID = { lastUsedBackgroundID }
             $0.uuid = .incrementing
@@ -242,5 +249,31 @@ struct StartFocusSessionUseCaseTests {
         #expect(!session.isLocal)
         #expect(!FocusSession.isLocal(id: "session-1"))
         #expect(session.clientSessionID == nil)
+    }
+
+    @Test func 남은_세션을_정리하고_시작하면_정리한_세션을_함께_돌려준다() async {
+        let startCount = LockIsolated(0)
+
+        let result = await started {
+            $0.focusSessionRepository.startSession = { [session] _, _ in
+                startCount.withValue { $0 += 1 }
+                return startCount.value == 1 ? .failure(.conflict) : .success(session)
+            }
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .success(()) }
+        }
+
+        #expect(result == .success(StartedFocusSession(session: session, cleanedUpSession: staleSession)))
+    }
+
+    @Test func 정리하지_못하고_이어받으면_정리한_세션이_없다() async {
+        let result = await started {
+            $0.focusSessionRepository.startSession = { _, _ in .failure(.conflict) }
+            $0.focusSessionRepository.fetchCurrentSession = { [staleSession] in .success(staleSession) }
+            $0.focusSessionRepository.abandonSession = { _, _, _ in .failure(.invalid) }
+            $0.focusSessionRepository.resumeSession = { _ in .success(()) }
+        }
+
+        #expect(result == .success(StartedFocusSession(session: staleSession)))
     }
 }

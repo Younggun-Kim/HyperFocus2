@@ -140,11 +140,9 @@ public struct FocusRestFeature {
             state.hasStarted = true
             // 서버 응답을 기다리지 않고 쉬기 시작한다. 휴식은 서버 없이도 잴 수 있다.
             // 기기에서만 만든 세션은 서버에 없어 휴식도 서버에 남기지 않는다.
-            let started = track(.startRestTimer(state.session))
-            guard !state.session.isLocal else { return .merge(startTimer(&state), started) }
+            guard !state.session.isLocal else { return startTimer(&state) }
             return .merge(
                 startTimer(&state),
-                started,
                 .run { [id = state.session.id] send in
                     await send(.effect(.startResponse(startFocusRestUseCase.execute(id))))
                 }
@@ -184,16 +182,18 @@ public struct FocusRestFeature {
 
         case let .startResponse(.success(rest)):
             state.rest = rest
+            // 서버에 남은 휴식만 시작으로 센다.
+            let started = track(.startRestTimer(state.session))
             // 새로 시작한 휴식이면 기기가 재던 시간을 그대로 둔다.
             guard rest.actualDurationSeconds > 0 || rest.targetDurationSeconds != state.totalSeconds else {
-                return .none
+                return started
             }
             // 진행 중이던 휴식을 이어받았다. 서버가 아는 시간에 맞춘다.
             let wasRunning = state.isRunning
             state.totalSeconds = rest.targetDurationSeconds
             state.remainingSeconds = max(0, rest.targetDurationSeconds - rest.actualDurationSeconds)
             state.endDate = nil
-            return wasRunning ? startTimer(&state) : .none
+            return .merge(started, wasRunning ? startTimer(&state) : .none)
 
         case let .startResponse(.failure(error)):
             state.toast = error.failureMessage
@@ -266,17 +266,22 @@ public struct FocusRestFeature {
         let reason =
             switch end {
             case .skipped: "skipped"
-            case .nextTask: "next_task"
+            case .nextTask: "nextTask"
             case .resumeFlow: "resume_flow"
             }
+        let event = AnalyticsEvent.endRestTimer(state.session, reason: reason, elapsedSeconds: state.elapsedSeconds)
         return .merge(
             .cancel(id: CancelID.timer),
-            track(.endRestTimer(state.session, reason: reason, elapsedSeconds: state.elapsedSeconds)),
-            .run { [restID = state.rest?.id, seconds = state.elapsedSeconds] send in
+            .run { [restID = state.rest?.id, seconds = state.elapsedSeconds, analyticsClient] send in
                 if let restID {
-                    switch end {
-                    case .skipped: _ = await skipFocusRestUseCase.execute(restID)
-                    case .nextTask, .resumeFlow: _ = await completeFocusRestUseCase.execute(restID, seconds)
+                    let result =
+                        switch end {
+                        case .skipped: await skipFocusRestUseCase.execute(restID)
+                        case .nextTask, .resumeFlow: await completeFocusRestUseCase.execute(restID, seconds)
+                        }
+                    // 서버가 받은 끝만 남긴다.
+                    if case .success = result {
+                        analyticsClient.track(event)
                     }
                 }
                 await send(.effect(.endReported(end)))

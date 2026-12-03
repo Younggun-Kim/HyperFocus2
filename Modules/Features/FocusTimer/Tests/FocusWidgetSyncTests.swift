@@ -56,7 +56,7 @@ struct FocusWidgetSyncTests {
 
     @Test func 시간이_다_되면_완료를_알리고_세션을_끝내면_준비로_돌린다() async {
         let store = makeDetailStore {
-            $0.completeFocusSessionUseCase.execute = { _, _ in .success(.recorded) }
+            $0.completeFocusSessionUseCase.execute = { _, _ in .success(.recorded(accepted: true)) }
         }
 
         await store.send(.view(.task))
@@ -94,7 +94,7 @@ struct FocusWidgetSyncTests {
         TestStore(initialState: initialState) {
             FocusHomeFeature()
         } withDependencies: {
-            $0.startFocusSessionUseCase.execute = { start($0) }
+            $0.startFocusSessionUseCase.execute = { start($0).map { StartedFocusSession(session: $0) } }
             $0.focusWidget = FocusWidgetClient(
                 update: { _ in },
                 rememberQuickStart: { value in remembered.withValue { $0.append(value) } },

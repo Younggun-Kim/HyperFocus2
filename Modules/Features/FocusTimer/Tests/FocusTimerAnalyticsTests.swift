@@ -16,6 +16,7 @@ private enum Fixture {
         uuid: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
         startedAt: startedAt
     )
+    static let rest = FocusRest(id: "rest-1", targetDurationSeconds: 300, canExtend: true)
 }
 
 /// 보낸 이벤트만 본다. 화면 상태는 각 Feature의 테스트가 본다.
@@ -34,7 +35,8 @@ struct FocusTimerAnalyticsTests {
 
     private func makeHomeStore(
         _ state: FocusHomeFeature.State = .init(),
-        start: Result<FocusSession, DomainError> = .success(Fixture.session)
+        start: Result<FocusSession, DomainError> = .success(Fixture.session),
+        cleanedUp: FocusSession? = nil
     ) -> TestStoreOf<FocusHomeFeature> {
         let store = TestStore(initialState: state) {
             FocusHomeFeature()
@@ -42,7 +44,7 @@ struct FocusTimerAnalyticsTests {
             $0.fetchFocusSuggestionsUseCase.execute = { .success(Fixture.suggestions) }
             $0.fetchClaimableSessionsUseCase.execute = { .success([]) }
             $0.observeSettingUseCase.execute = { AsyncStream { $0.finish() } }
-            $0.startFocusSessionUseCase.execute = { _ in start }
+            $0.startFocusSessionUseCase.execute = { _ in start.map { StartedFocusSession(session: $0, cleanedUpSession: cleanedUp) } }
             $0.claimFocusSessionUseCase.execute = { _ in .success(()) }
             $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
         }
@@ -117,6 +119,23 @@ struct FocusTimerAnalyticsTests {
             "session_type": "solo",
             "input_method": "CHIP",
             "target_duration": 300,
+        ])
+    }
+
+    @Test func 남은_세션을_정리하고_시작하면_정리한_세션의_끝을_먼저_남긴다() async {
+        let stale = FocusSession(id: "stale", targetDurationSeconds: 1500, actualDurationSeconds: 420, startedAt: Fixture.startedAt)
+        let store = makeHomeStore(loadedHome, cleanedUp: stale)
+
+        await store.send(.view(.startTapped))
+        await store.finish()
+
+        #expect(names == ["click_start_focus", "end_focus_session", "start_focus_session"])
+        #expect(event("end_focus_session")?.properties == [
+            "session_id": "stale",
+            "end_reason": "zombie_cleanup",
+            "actual_duration": 420,
+            "target_duration": 1500,
+            "session_type": "solo",
         ])
     }
 
@@ -373,7 +392,7 @@ struct FocusTimerAnalyticsTests {
             $0.continuousClock = clock
             $0.date = .constant(Fixture.startedAt)
             $0.stubFocusSessionDetail()
-            $0.completeFocusSessionUseCase.execute = { _, _ in .success(.recorded) }
+            $0.completeFocusSessionUseCase.execute = { _, _ in .success(.recorded(accepted: true)) }
             $0.claimReviewPromptUseCase.execute = { _, _ in
                 .success(ReviewPromptDecision(verdict: verdict, completedSessionCount: 3))
             }
@@ -435,14 +454,18 @@ struct FocusTimerAnalyticsTests {
 
     // MARK: - 휴식
 
-    private func makeRestStore(_ state: FocusRestFeature.State) -> TestStoreOf<FocusRestFeature> {
+    private func makeRestStore(
+        _ state: FocusRestFeature.State,
+        start: Result<FocusRest, DomainError> = .success(Fixture.rest),
+        skip: Result<Void, DomainError> = .success(())
+    ) -> TestStoreOf<FocusRestFeature> {
         let store = TestStore(initialState: state) {
             FocusRestFeature()
         } withDependencies: { [events, clock] in
             $0.continuousClock = clock
             $0.date = .constant(Fixture.startedAt)
-            $0.startFocusRestUseCase.execute = { _ in .failure(.cancelled) }
-            $0.skipFocusRestUseCase.execute = { _ in .success(()) }
+            $0.startFocusRestUseCase.execute = { _ in start }
+            $0.skipFocusRestUseCase.execute = { _ in skip }
             $0.completeFocusRestUseCase.execute = { _, _ in .success(()) }
             $0.analyticsClient.track = { event in events.withValue { $0.append(event) } }
         }
@@ -450,15 +473,16 @@ struct FocusTimerAnalyticsTests {
         return store
     }
 
-    /// 60초째 쉬다 멈춘 상태
+    /// 서버에 남긴 휴식을 60초째 쉬다 멈춘 상태
     private var restState: FocusRestFeature.State {
         var state = FocusRestFeature.State(session: Fixture.session)
         state.hasStarted = true
+        state.rest = Fixture.rest
         state.remainingSeconds = 240
         return state
     }
 
-    @Test func 휴식_화면이_보이면_시작을_한_번_남긴다() async {
+    @Test func 서버가_휴식을_받으면_시작을_한_번_남긴다() async {
         let store = makeRestStore(FocusRestFeature.State(session: Fixture.session))
 
         await store.send(.view(.task))
@@ -467,6 +491,26 @@ struct FocusTimerAnalyticsTests {
         await store.finish()
 
         #expect(events.value == [AnalyticsEvent("start_rest_timer", properties: ["session_id": "session-1"])])
+    }
+
+    @Test func 서버가_휴식을_받지_못하면_시작을_남기지_않는다() async {
+        let store = makeRestStore(FocusRestFeature.State(session: Fixture.session), start: .failure(.offline))
+
+        await store.send(.view(.task))
+        await store.send(.view(.pauseTapped))
+        await store.finish()
+
+        #expect(events.value.isEmpty)
+    }
+
+    @Test func 기기에서만_만든_세션의_휴식은_시작을_남기지_않는다() async {
+        let store = makeRestStore(FocusRestFeature.State(session: Fixture.localSession))
+
+        await store.send(.view(.task))
+        await store.send(.view(.pauseTapped))
+        await store.finish()
+
+        #expect(events.value.isEmpty)
     }
 
     @Test func 휴식을_건너뛰면_끝난_이유를_남긴다() async {
@@ -483,14 +527,27 @@ struct FocusTimerAnalyticsTests {
         ])
     }
 
-    @Test func 휴식을_끝내고_이어_가면_끝난_이유를_남긴다() async {
+    @Test func 서버가_건너뛰기를_받지_못하면_끝을_남기지_않는다() async {
+        let store = makeRestStore(restState, skip: .failure(.offline))
+
+        await store.send(.view(.skipTapped))
+        await store.finish()
+
+        #expect(events.value.isEmpty)
+    }
+
+    @Test(arguments: [
+        (FocusRestFeature.Alert.resumeFlowTapped, "resume_flow"),
+        (.nextTaskTapped, "nextTask"),
+    ])
+    func 휴식을_끝내면_끝난_이유를_남긴다(button: FocusRestFeature.Alert, reason: String) async {
         var state = restState
         state.alert = .restCompleted(goal: Fixture.session.goal)
         let store = makeRestStore(state)
 
-        await store.send(.alert(.presented(.resumeFlowTapped)))
+        await store.send(.alert(.presented(button)))
         await store.finish()
 
-        #expect(event("end_rest_timer")?.properties["end_reason"] == "resume_flow")
+        #expect(event("end_rest_timer")?.properties["end_reason"] == .string(reason))
     }
 }

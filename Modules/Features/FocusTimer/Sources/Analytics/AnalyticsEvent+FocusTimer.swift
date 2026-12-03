@@ -162,6 +162,17 @@ extension AnalyticsEvent {
         return .session("end_focus_session", session, properties)
     }
 
+    /// 새 세션을 막고 있던 세션을 앱이 정리했다. 사용자의 포기로 세지 않는다.
+    static func endFocusSessionZombieCleanup(_ session: FocusSession) -> Self {
+        var properties: [String: AnalyticsValue] = [
+            "end_reason": "zombie_cleanup",
+            "actual_duration": .int(session.actualDurationSeconds),
+            "session_type": "solo",
+        ]
+        properties["target_duration"] = session.targetDurationSeconds.map(AnalyticsValue.int)
+        return .session("end_focus_session", session, properties)
+    }
+
     static func viewMotivationToast(_ milestone: FocusMilestone, session: FocusSession) -> Self {
         .session(
             "view_motivation_toast",
@@ -239,7 +250,7 @@ extension AnalyticsEvent {
         .session("start_rest_timer", session)
     }
 
-    /// - Parameter reason: `skipped`, `next_task`, `resume_flow`, `extended`
+    /// - Parameter reason: `skipped`, `nextTask`, `resume_flow`, `extended`
     static func endRestTimer(_ session: FocusSession, reason: String, elapsedSeconds: Int) -> Self {
         .session("end_rest_timer", session, ["end_reason": .string(reason), "elapsed_time": .int(elapsedSeconds)])
     }

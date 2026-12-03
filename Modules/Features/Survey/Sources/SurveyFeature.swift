@@ -1,3 +1,4 @@
+import Analytics
 import ComposableArchitecture
 import Domain
 import Foundation
@@ -34,6 +35,7 @@ public struct SurveyFeature {
     @Dependency(\.submitPmfSurveyUseCase) var submitPmfSurveyUseCase
     @Dependency(\.submitPmfFollowUpUseCase) var submitPmfFollowUpUseCase
     @Dependency(\.skipPmfFollowUpUseCase) var skipPmfFollowUpUseCase
+    @Dependency(\.analyticsClient) var analyticsClient
 
     enum CancelID {
         case check
@@ -71,10 +73,10 @@ public struct SurveyFeature {
                 // 알리지 않는다. 사용자가 청한 일이 아니고, 다음에 다시 찾는다.
                 return .none
 
-            case let .pmf(.presented(.delegate(.submitted(answer, comment)))):
+            case let .pmf(.presented(.delegate(.submitted(answer, comment, source)))):
                 let isFollowUp = state.pmf?.isFollowUp == true
                 state.pmf = nil
-                return submit(answer: answer, comment: comment, isFollowUp: isFollowUp)
+                return submit(answer: answer, comment: comment, source: source, isFollowUp: isFollowUp)
 
             case .pmf(.dismiss):
                 // 이어지는 질문을 닫았으면 답하지 않기로 한 것이다. 남겨 두어야 다음 실행에서 다시 묻지 않는다.
@@ -91,12 +93,22 @@ public struct SurveyFeature {
     }
 
     /// 결과는 기다리지 않는다. 사용자가 청한 일이 아니라서 실패해도 알리지 않는다.
-    private func submit(answer: PmfAnswer, comment: String, isFollowUp: Bool) -> Effect<Action> {
+    private func submit(
+        answer: PmfAnswer,
+        comment: String,
+        source: PmfCommentSource,
+        isFollowUp: Bool
+    ) -> Effect<Action> {
         .run { _ in
-            if isFollowUp {
-                _ = await submitPmfFollowUpUseCase.execute(answer, comment)
-            } else {
-                _ = await submitPmfSurveyUseCase.execute(answer, comment)
+            let result =
+                if isFollowUp {
+                    await submitPmfFollowUpUseCase.execute(answer, comment)
+                } else {
+                    await submitPmfSurveyUseCase.execute(answer, comment)
+                }
+            // 서버에 남은 답만 센다.
+            if case .success = result {
+                analyticsClient.track(.submitPmfSurvey(answer, source: source))
             }
         }
     }

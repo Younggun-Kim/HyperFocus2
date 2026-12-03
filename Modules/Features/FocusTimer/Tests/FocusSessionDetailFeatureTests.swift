@@ -322,7 +322,7 @@ struct FocusSessionDetailFeatureTests {
         let store = makeStore(initialState: runningState()) {
             $0.completeFocusSessionUseCase.execute = { session, completion in
                 received.withValue { $0.append((session.id, completion)) }
-                return .success(.recorded)
+                return .success(.recorded(accepted: true))
             }
         }
 
@@ -334,7 +334,7 @@ struct FocusSessionDetailFeatureTests {
             $0.hasReportedTimerFinish = true
         }
         await store.receive(\.effect.timerFinishReportResponse) {
-            $0.isRecorded = true
+            $0.recordedAccepted = true
         }
 
         #expect(received.value.count == 1)
@@ -349,7 +349,7 @@ struct FocusSessionDetailFeatureTests {
         let store = makeStore(initialState: FocusSessionDetailFeature.State(session: session)) {
             $0.completeFocusSessionUseCase.execute = { _, _ in
                 reported.setValue(true)
-                return .success(.recorded)
+                return .success(.recorded(accepted: true))
             }
         }
 
@@ -366,12 +366,12 @@ struct FocusSessionDetailFeatureTests {
         var state = pausedState(elapsed: 300)
         state.sheet = .completed
         state.hasReportedTimerFinish = true
-        state.isRecorded = true
+        state.recordedAccepted = true
         let sent = LockIsolated(false)
         let store = makeStore(initialState: state) {
             $0.completeFocusSessionUseCase.execute = { _, _ in
                 sent.setValue(true)
-                return .success(.recorded)
+                return .success(.recorded(accepted: true))
             }
         }
 
@@ -380,7 +380,7 @@ struct FocusSessionDetailFeatureTests {
             $0.sheet = nil
         }
         await store.receive(\.effect.completeResponse)
-        await store.receive(\.delegate.completed, .recorded)
+        await store.receive(\.delegate.completed, .recorded(accepted: true))
 
         #expect(!sent.value)
     }
@@ -389,7 +389,7 @@ struct FocusSessionDetailFeatureTests {
         var state = pausedState(elapsed: 300)
         state.sheet = .completed
         state.hasReportedTimerFinish = true
-        state.isRecorded = true
+        state.recordedAccepted = true
         state.satisfaction = .good
         let received = LockIsolated<FocusSessionCompletion?>(nil)
         let store = makeStore(initialState: state) {
@@ -404,14 +404,14 @@ struct FocusSessionDetailFeatureTests {
             $0.sheet = nil
         }
         await store.receive(\.effect.completeResponse)
-        await store.receive(\.delegate.completed, .recorded)
+        await store.receive(\.delegate.completed, .recorded(accepted: true))
 
         let expected = FocusSessionCompletion(actualDurationSeconds: 300, kind: .timerFinished, satisfaction: .good)
         #expect(received.value == expected)
     }
 
     @Test func 보고가_기기에만_남았으면_끝낼_때_다시_보낸다() async {
-        let outcomes = LockIsolated<[FocusCompletionOutcome]>([.savedOnDevice, .recorded])
+        let outcomes = LockIsolated<[FocusCompletionOutcome]>([.savedOnDevice, .recorded(accepted: true)])
         let store = makeStore(initialState: runningState()) {
             $0.completeFocusSessionUseCase.execute = { _, _ in
                 .success(outcomes.withValue { $0.removeFirst() })
@@ -432,7 +432,7 @@ struct FocusSessionDetailFeatureTests {
             $0.sheet = nil
         }
         await store.receive(\.effect.completeResponse)
-        await store.receive(\.delegate.completed, .recorded)
+        await store.receive(\.delegate.completed, .recorded(accepted: true))
         #expect(outcomes.value.isEmpty)
     }
 
@@ -460,7 +460,7 @@ struct FocusSessionDetailFeatureTests {
         let store = makeStore(initialState: state) {
             $0.completeFocusSessionUseCase.execute = { session, completion in
                 received.setValue((session.id, completion))
-                return .success(.recorded)
+                return .success(.recorded(accepted: true))
             }
         }
 
@@ -469,7 +469,7 @@ struct FocusSessionDetailFeatureTests {
             $0.sheet = nil
         }
         await store.receive(\.effect.completeResponse)
-        await store.receive(\.delegate.completed, .recorded)
+        await store.receive(\.delegate.completed, .recorded(accepted: true))
 
         #expect(received.value?.0 == "session-1")
         let expected = FocusSessionCompletion(actualDurationSeconds: 200, kind: .savedEarly, satisfaction: .good)
