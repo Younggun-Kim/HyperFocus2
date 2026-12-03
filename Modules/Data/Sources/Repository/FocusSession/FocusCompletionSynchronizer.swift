@@ -79,6 +79,11 @@ actor FocusCompletionSynchronizer {
             notify(record, .dropped(.expired))
         }
         for record in sendable {
+            guard !record.isMissingStart else {
+                store.remove(record)
+                notify(record, .dropped(.missingStart))
+                continue
+            }
             switch await send(record) {
             case let .success(accepted):
                 store.remove(record)
@@ -147,6 +152,11 @@ actor FocusCompletionSynchronizer {
             // 진행 중인 다른 세션이 있어 지금은 만들지 못했다. 그 세션이 끝나면 만들 수 있으므로 버리지 않는다.
             .mapError { $0 == .conflict ? .serverUnavailable : $0 }
     }
+}
+
+private extension PendingCompletionStore.Record {
+    /// 기기에서 만든 세션인데 서버에 만들 값이 없다. 다시 보내도 올릴 수 없다.
+    var isMissingStart: Bool { FocusSession.isLocal(id: sessionID) && localStart == nil }
 }
 
 private extension DomainError {

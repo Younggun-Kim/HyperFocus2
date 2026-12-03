@@ -85,6 +85,7 @@ extension AnalyticsEvent {
                 switch reason {
                 case .expired: "expired"
                 case .rejected: "gone"
+                case .missingStart: "missing_create_fields"
                 }
             return [.session("session_complete_dropped", report, ["reason": reasonValue])]
         }

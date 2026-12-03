@@ -386,14 +386,16 @@ struct FocusCompletionSyncTests {
         #expect(store.load().isEmpty)
     }
 
-    @Test func 서버에_만들_값이_없는_기기_세션의_완료는_보내지_않고_버린다() async throws {
+    @Test func 서버에_만들_값이_없는_기기_세션의_완료는_보내지_않고_버렸다고_알린다() async throws {
         store.add(record(Self.localSession.id), now: Self.savedAt)
         let (repository, service) = makeRepository()
+        let stream = repository.observeCompletionReports()
 
         try await repository.syncPendingCompletions().get()
 
         #expect(service.endpoints.isEmpty)
         #expect(store.load().isEmpty)
+        #expect(await reports(stream, count: 1).map(\.event) == [.dropped(.missingStart)])
     }
 
     // MARK: - 저장소
