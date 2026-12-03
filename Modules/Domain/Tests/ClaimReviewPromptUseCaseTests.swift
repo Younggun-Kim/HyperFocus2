@@ -7,8 +7,24 @@ struct ClaimReviewPromptUseCaseTests {
     private func claim(
         history: ReviewPromptHistory,
         satisfaction: FocusSatisfaction? = nil,
-        appVersion: String = "2.0.0"
+        appVersion: String = "2.0.0",
+        isInternalTraffic: Bool = false
     ) async -> (shouldPrompt: Result<Bool, DomainError>, saved: ReviewPromptHistory?) {
+        let result = await claimDecision(
+            history: history,
+            satisfaction: satisfaction,
+            appVersion: appVersion,
+            isInternalTraffic: isInternalTraffic
+        )
+        return (result.decision.map(\.shouldPrompt), result.saved)
+    }
+
+    private func claimDecision(
+        history: ReviewPromptHistory,
+        satisfaction: FocusSatisfaction? = nil,
+        appVersion: String = "2.0.0",
+        isInternalTraffic: Bool = false
+    ) async -> (decision: Result<ReviewPromptDecision, DomainError>, saved: ReviewPromptHistory?) {
         let saved = LockIsolated<ReviewPromptHistory?>(nil)
         let result = await withDependencies {
             $0.reviewPromptRepository.fetchReviewPromptHistory = { .success(history) }
@@ -16,10 +32,11 @@ struct ClaimReviewPromptUseCaseTests {
                 saved.setValue(history)
                 return .success(())
             }
+            $0.internalTrafficRepository.isInternalTraffic = { isInternalTraffic }
         } operation: {
             await ClaimReviewPromptUseCase.liveValue.execute(satisfaction, appVersion)
         }
-        return (result.map(\.shouldPrompt), saved.value)
+        return (result, saved.value)
     }
 
     @Test func 첫_세션을_남기면_묻고_이_버전에서_물은_것으로_남긴다() async {
@@ -68,6 +85,7 @@ struct ClaimReviewPromptUseCaseTests {
             await withDependencies {
                 $0.reviewPromptRepository.fetchReviewPromptHistory = { .success(history) }
                 $0.reviewPromptRepository.updateReviewPromptHistory = { _ in .success(()) }
+                $0.internalTrafficRepository.isInternalTraffic = { false }
             } operation: {
                 await ClaimReviewPromptUseCase.liveValue.execute(satisfaction, version)
             }
@@ -94,5 +112,13 @@ struct ClaimReviewPromptUseCaseTests {
         }
 
         #expect(result == .failure(.unknown))
+    }
+
+    @Test func 내부_트래픽이면_세기만_하고_묻지_않는다() async {
+        let result = await claimDecision(history: ReviewPromptHistory(), isInternalTraffic: true)
+
+        #expect(result.decision.map(\.verdict) == .success(.internalTraffic))
+        // 물은 버전을 남기지 않는다.
+        #expect(result.saved == ReviewPromptHistory(completedSessionCount: 1))
     }
 }

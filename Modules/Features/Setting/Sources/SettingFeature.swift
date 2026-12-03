@@ -36,6 +36,8 @@ public struct SettingFeature {
         @Presents var destination: Destination.State?
         /// 화면 아래에 잠깐 띄우는 안내. 뷰가 시간이 지나면 `toastDismissed`로 지운다.
         var toast: String?
+        /// 버전을 이어서 누른 횟수. 일곱 번이 되면 내부 테스터 표시를 뒤집고 다시 센다.
+        var versionTapCount = 0
 
         /// Apple 계정으로 로그인했을 때만 값이 있다.
         var email: String? {
@@ -68,6 +70,7 @@ public struct SettingFeature {
             case logoutTapped
             case withdrawalTapped
             case toastDismissed
+            case versionTapped
         }
 
         /// UseCase 응답.
@@ -79,6 +82,7 @@ public struct SettingFeature {
             case signInResponse(Result<AppleSignInOutcome, DomainError>)
             case fetchProfileResponse(Result<Profile, DomainError>)
             case withdrawResponse(Result<Void, DomainError>)
+            case toggleInternalTesterResponse(Result<Bool, DomainError>)
         }
 
         @CasePathable
@@ -101,7 +105,11 @@ public struct SettingFeature {
     @Dependency(\.fetchProfileUseCase) var fetchProfileUseCase
     @Dependency(\.logoutUseCase) var logoutUseCase
     @Dependency(\.withdrawUseCase) var withdrawUseCase
+    @Dependency(\.toggleInternalTesterUseCase) var toggleInternalTesterUseCase
     @Dependency(\.analyticsClient) var analyticsClient
+
+    /// 버전을 이만큼 이어서 누르면 내부 테스터 표시를 뒤집는다.
+    static let internalTesterTapCount = 7
 
     public init() {}
 
@@ -180,6 +188,14 @@ public struct SettingFeature {
         case .toastDismissed:
             state.toast = nil
             return .none
+
+        case .versionTapped:
+            state.versionTapCount += 1
+            guard state.versionTapCount >= Self.internalTesterTapCount else { return .none }
+            state.versionTapCount = 0
+            return .run { send in
+                await send(.effect(.toggleInternalTesterResponse(toggleInternalTesterUseCase.execute())))
+            }
         }
     }
 
@@ -205,6 +221,18 @@ public struct SettingFeature {
         switch action {
         case let .settingChanged(setting):
             state.setting = setting
+            return .none
+
+        case let .toggleInternalTesterResponse(.success(isInternal)):
+            state.toast =
+                isInternal
+                ? "Internal traffic ON — this device is excluded from metrics"
+                : "Internal traffic OFF — this device counts as a real user"
+            return .run { _ in
+                analyticsClient.setUserProperties([AnalyticsUserProperty.isInternal: .bool(isInternal)])
+            }
+
+        case .toggleInternalTesterResponse(.failure):
             return .none
 
         case let .updateSettingResponse(result):

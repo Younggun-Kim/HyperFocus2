@@ -1,3 +1,4 @@
+import Analytics
 import ComposableArchitecture
 import Domain
 import Foundation
@@ -28,6 +29,44 @@ struct SettingFeatureTests {
 
         profile.withLock { $0 = .mock }
         #expect(state.email == Profile.mock.email)
+    }
+
+    // MARK: - 내부 테스터
+
+    @Test func 버전을_여섯_번_눌러서는_아무_일도_없다() async {
+        let store = TestStore(initialState: SettingFeature.State()) {
+            SettingFeature()
+        }
+
+        for count in 1...6 {
+            await store.send(.view(.versionTapped)) {
+                $0.versionTapCount = count
+            }
+        }
+    }
+
+    @Test(arguments: [
+        (true, "Internal traffic ON — this device is excluded from metrics"),
+        (false, "Internal traffic OFF — this device counts as a real user"),
+    ])
+    func 버전을_일곱_번_누르면_내부_테스터_표시를_뒤집고_알린다(isInternal: Bool, message: String) async {
+        let properties = LockIsolated<[[String: AnalyticsValue]]>([])
+        var state = SettingFeature.State()
+        state.versionTapCount = 6
+        let store = TestStore(initialState: state) {
+            SettingFeature()
+        } withDependencies: {
+            $0.toggleInternalTesterUseCase.execute = { .success(isInternal) }
+            $0.analyticsClient.setUserProperties = { value in properties.withValue { $0.append(value) } }
+        }
+
+        await store.send(.view(.versionTapped)) {
+            $0.versionTapCount = 0
+        }
+        await store.receive(\.effect.toggleInternalTesterResponse) {
+            $0.toast = message
+        }
+        #expect(properties.value == [["is_internal": .bool(isInternal)]])
     }
 
     // MARK: - 구독

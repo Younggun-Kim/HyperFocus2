@@ -29,6 +29,7 @@ extension ClaimReviewPromptUseCase: DependencyKey {
     public static let liveValue = Self(
         execute: { satisfaction, appVersion in
             @Dependency(\.reviewPromptRepository) var repository
+            @Dependency(\.internalTrafficRepository) var internalTrafficRepository
 
             var history: ReviewPromptHistory
             switch await repository.fetchReviewPromptHistory() {
@@ -46,6 +47,8 @@ extension ClaimReviewPromptUseCase: DependencyKey {
                     .distracted
                 } else if history.lastPromptedVersion == appVersion {
                     .alreadyPromptedThisVersion
+                } else if internalTrafficRepository.isInternalTraffic() {
+                    .internalTraffic
                 } else {
                     .prompt
                 }

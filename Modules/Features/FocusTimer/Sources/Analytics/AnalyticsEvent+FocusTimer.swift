@@ -222,6 +222,7 @@ extension AnalyticsEvent {
             case .notEnoughSessions: "not_enough_completions"
             case .distracted: "negative_satisfaction"
             case .alreadyPromptedThisVersion: "already_asked_this_version"
+            case .internalTraffic: "internal_traffic"
             }
         return Self(
             "request_app_review",

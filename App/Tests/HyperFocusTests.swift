@@ -931,6 +931,7 @@ struct RootFeatureTests {
             $0.observeSessionExpiredUseCase.execute = { events }
             $0.observeFocusCompletionReportsUseCase.execute = { AsyncStream { $0.finish() } }
             $0.checkAppUpdateUseCase.execute = { .success(.upToDate) }
+            $0.fetchInternalTrafficUseCase.execute = { .success(false) }
             $0.ensureSignedInUseCase.execute = {
                 signedIn.setValue(true)
                 for await _ in signInGate { break }
@@ -962,6 +963,26 @@ struct RootFeatureTests {
     }
 
     // MARK: - 업데이트 확인
+
+    @Test(arguments: [true, false])
+    func 앱이_뜨면_내부_트래픽인지_사용자_속성으로_남긴다(isInternal: Bool) async {
+        let properties = LockIsolated<[[String: AnalyticsValue]]>([])
+        let store = TestStore(initialState: RootFeature.State()) {
+            RootFeature()
+        } withDependencies: {
+            $0.checkAppUpdateUseCase.execute = { .success(.upToDate) }
+            $0.observeSessionExpiredUseCase.execute = { AsyncStream { $0.finish() } }
+            $0.observeFocusCompletionReportsUseCase.execute = { AsyncStream { $0.finish() } }
+            $0.fetchInternalTrafficUseCase.execute = { .success(isInternal) }
+            $0.analyticsClient.setUserProperties = { value in properties.withValue { $0.append(value) } }
+        }
+        store.exhaustivity = .off
+
+        await store.send(.view(.task))
+        await store.finish()
+
+        #expect(properties.value == [["is_internal": .bool(isInternal)]])
+    }
 
     @Test func 업데이트가_없으면_확인이_끝난다() async {
         let store = updateStore(.success(.upToDate))
@@ -1182,6 +1203,7 @@ private func updateStore(
         RootFeature()
     } withDependencies: {
         $0.checkAppUpdateUseCase.execute = { result }
+        $0.fetchInternalTrafficUseCase.execute = { .success(false) }
         $0.observeSessionExpiredUseCase.execute = { AsyncStream { $0.finish() } }
         $0.observeFocusCompletionReportsUseCase.execute = { AsyncStream { $0.finish() } }
         $0.openURL = OpenURLEffect { url in

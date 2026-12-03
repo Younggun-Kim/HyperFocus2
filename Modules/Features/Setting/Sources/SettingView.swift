@@ -129,6 +129,7 @@ public struct SettingView: View {
             .font(.caption2)
             .foregroundStyle(DesignSystemAsset.Colors.labelVibrantTertiary.swiftUIColor)
             .accessibilityLabel("Version \(AppVersion.display())")
+            .onTapGesture { store.send(.view(.versionTapped)) }
     }
 
     // MARK: - 바인딩
