@@ -24,6 +24,8 @@ let project = Project(
                     "APP_ENVIRONMENT": "$(APP_ENVIRONMENT)",
                     "AMPLITUDE_API_KEY": "$(AMPLITUDE_API_KEY)",
                     "NSSupportsLiveActivities": true,
+                    // HTTPS와 키체인 같은 OS 암호화만 쓴다. 업로드할 때마다 수출 규정을 묻지 않게 한다.
+                    "ITSAppUsesNonExemptEncryption": false,
                     // 위젯과 Live Activity가 앱을 여는 주소 (`FocusDeepLink`)
                     "CFBundleURLTypes": [
                         [
@@ -82,6 +84,8 @@ let project = Project(
                 .external(name: "AmplitudeSwift"),
             ],
             settings: .settings(
+                // 위젯도 같은 xcconfig를 읽으므로 xcconfig가 아니라 앱 타깃에서 아이콘을 고른다.
+                base: ["ASSETCATALOG_COMPILER_APPICON_NAME": "$(APP_ICON_NAME)"],
                 configurations: [
                     .debug(name: .debug, xcconfig: "./App/Configs/Debug.xcconfig"),
                     .release(name: .release, xcconfig: "./App/Configs/Release.xcconfig"),

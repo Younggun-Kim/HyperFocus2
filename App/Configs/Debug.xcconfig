@@ -5,6 +5,8 @@ APP_DISPLAY_NAME = HyperFocus개발
 // 앱과 위젯 번들 ID 뒤에 붙는다(`Module.appBundleId`). 출시 앱과 따로 설치된다
 APP_BUNDLE_ID_SUFFIX = .dev
 APP_GROUP_ID = group.com.hyperfocus.timer.dev
+// 홈 화면 아이콘. 개발 빌드는 "Dev" 표시가 있는 아이콘으로 출시 앱과 구분한다
+APP_ICON_NAME = AppIcon-Dev
 // `//`는 xcconfig 주석이라 `$()`로 끊는다
 API_BASE_URL = https:/$()/api-hyperfocus.meetory.io
 // 분석 도구에서 내부 트래픽을 가르는 값 (dev / prod)

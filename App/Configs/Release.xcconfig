@@ -5,6 +5,8 @@ APP_DISPLAY_NAME = HyperFocus
 // 앱과 위젯 번들 ID 뒤에 붙는다(`Module.appBundleId`). 출시 앱은 붙이지 않는다
 APP_BUNDLE_ID_SUFFIX =
 APP_GROUP_ID = group.com.hyperfocus.timer
+// 홈 화면 아이콘 (`App/Resources/Assets.xcassets`)
+APP_ICON_NAME = AppIcon
 // `//`는 xcconfig 주석이라 `$()`로 끊는다
 API_BASE_URL = https:/$()/api-hyperfocus.meetory.io
 // 분석 도구에서 내부 트래픽을 가르는 값 (dev / prod)
