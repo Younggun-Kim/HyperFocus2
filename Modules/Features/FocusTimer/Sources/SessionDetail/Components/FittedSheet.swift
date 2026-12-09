@@ -14,6 +14,6 @@ private struct FittedSheet: ViewModifier {
         content
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-            .presentationDetents([.height(contentHeight)])
+            .presentationDetents(contentHeight > 0 ? [.height(contentHeight)] : [.medium])
     }
 }
