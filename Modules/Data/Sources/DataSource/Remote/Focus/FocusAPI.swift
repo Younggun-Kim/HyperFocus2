@@ -74,6 +74,18 @@ enum FocusAPI {
     }
 
     /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
+    struct ChangeTarget: APIEndpoint, Equatable {
+        typealias Response = EmptyResponse
+
+        let sessionID: String
+        let request: SessionTargetRequestDTO
+
+        var path: String { "\(FocusAPI.path)/\(sessionID)/target" }
+        var method: HTTPMethod { .patch }
+        var body: (any Encodable & Sendable)? { request }
+    }
+
+    /// 응답 본문은 쓰지 않는다. 성공 여부만 본다.
     struct RecordProgress: APIEndpoint, Equatable {
         typealias Response = EmptyResponse
 

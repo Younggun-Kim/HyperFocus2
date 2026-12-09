@@ -56,6 +56,13 @@ extension FocusSessionRepository: @retroactive DependencyKey {
                     .domainResult("집중 세션 다시 시작")
                     .map { $0.toEntity() }
             },
+            changeSessionTarget: { sessionID, seconds in
+                guard !FocusSession.isLocal(id: sessionID) else { return .success(()) }
+                let request = SessionTargetRequestDTO(targetDurationSeconds: seconds)
+                return await service.request(FocusAPI.ChangeTarget(sessionID: sessionID, request: request))
+                    .domainResult("집중 목표 시간 변경")
+                    .map { _ in }
+            },
             recordProgress: { sessionID, seconds in
                 guard !FocusSession.isLocal(id: sessionID) else { return .success(()) }
                 let request = SessionProgressRequestDTO(actualDurationSeconds: seconds)

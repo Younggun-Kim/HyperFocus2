@@ -33,6 +33,10 @@ struct AbandonSessionRequestDTO: Encodable, Sendable, Equatable {
     var ambientSound: String?
 }
 
+struct SessionTargetRequestDTO: Encodable, Sendable, Equatable {
+    let targetDurationSeconds: Int
+}
+
 struct SessionProgressRequestDTO: Encodable, Sendable, Equatable {
     let actualDurationSeconds: Int
 }

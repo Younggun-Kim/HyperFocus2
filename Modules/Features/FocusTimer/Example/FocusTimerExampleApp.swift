@@ -28,6 +28,7 @@ struct FocusTimerExampleApp: App {
             $0.focusSessionRepository.pauseSession = { _ in .success(()) }
             $0.focusSessionRepository.resumeSession = { _ in .success(nil) }
             $0.focusSessionRepository.recordProgress = { _, _ in .success(()) }
+            $0.focusSessionRepository.changeSessionTarget = { _, _ in .success(()) }
             $0.focusSessionRepository.completeSession = { _, _, _ in
                 try? await Task.sleep(for: .seconds(1))
                 return .success(.recorded(accepted: true))

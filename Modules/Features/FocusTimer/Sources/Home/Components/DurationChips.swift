@@ -8,6 +8,8 @@ import SwiftUI
 struct DurationChips: View {
     let durations: [FocusDuration]
     let selected: FocusDuration?
+    /// 이보다 짧은 시간은 고를 수 없다.
+    var minimumSeconds = 0
     let onSelect: (FocusDuration) -> Void
 
     private static let minSpacing: CGFloat = 20
@@ -47,13 +49,17 @@ struct DurationChips: View {
     }
 
     private func chip(_ duration: FocusDuration) -> some View {
-        SelectableChip(
+        let isDisabled = duration.seconds < minimumSeconds
+        return SelectableChip(
             title: Self.title(duration),
             isSelected: duration == selected,
             style: .default,
             size: .large,
             onSelect: { onSelect(duration) }
         )
+        .disabled(isDisabled)
+        .allowsHitTesting(!isDisabled)
+        .opacity(isDisabled ? 0.35 : 1)
     }
 
     /// 서버가 문구를 주지 않은 시간은 분으로 보여 준다(예: `25m`).
@@ -66,6 +72,15 @@ struct DurationChips: View {
     DurationChips(
         durations: FocusDuration.defaults,
         selected: FocusDuration.defaults.first,
+        onSelect: { _ in }
+    )
+}
+
+#Preview("10분 집중한 뒤") {
+    DurationChips(
+        durations: FocusDuration.defaults,
+        selected: FocusDuration.defaults[2],
+        minimumSeconds: 630,
         onSelect: { _ in }
     )
 }
