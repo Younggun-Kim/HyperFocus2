@@ -236,8 +236,6 @@ public struct FocusSessionDetailFeature {
         Reduce { state, action in
             switch action {
             case let .feedbackEnded(sent):
-                // 피드백을 열며 닫아 둔 완료 시트로 돌아간다.
-                state.sheet = .completed
                 if sent {
                     state.toast = Message.feedbackSent
                 }
@@ -336,8 +334,6 @@ public struct FocusSessionDetailFeature {
 
         case .feedbackTapped:
             guard !state.isEnding else { return .none }
-            // 시트 위에 다른 화면을 겹쳐 띄울 수 없어 잠시 닫는다. `feedbackEnded`에서 다시 연다.
-            state.sheet = nil
             return .send(.delegate(.feedbackRequested))
 
         case let .abandonReasonTapped(reason):

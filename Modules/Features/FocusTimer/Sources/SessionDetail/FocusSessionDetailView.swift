@@ -10,12 +10,18 @@ import DesignSystem
 import Domain
 import SwiftUI
 
-public struct FocusSessionDetailView: View {
+public struct FocusSessionDetailView<CompletedSheetOverlay: View>: View {
     @Bindable var store: StoreOf<FocusSessionDetailFeature>
     @Environment(\.scenePhase) private var scenePhase
+    private let completedSheetOverlay: CompletedSheetOverlay
 
-    public init(store: StoreOf<FocusSessionDetailFeature>) {
+    /// - Parameter completedSheetOverlay: 완료 시트에 얹는 뷰. 완료 시트 위로 다른 화면을 띄울 때 쓴다.
+    public init(
+        store: StoreOf<FocusSessionDetailFeature>,
+        @ViewBuilder completedSheetOverlay: () -> CompletedSheetOverlay
+    ) {
         self.store = store
+        self.completedSheetOverlay = completedSheetOverlay()
     }
 
     public var body: some View {
@@ -75,7 +81,8 @@ public struct FocusSessionDetailView: View {
                     onRest: { store.send(.view(.restTapped)) },
                     onFeedback: { store.send(.view(.feedbackTapped)) }
                 )
-                .presentationDragIndicator(.visible)
+                .interactiveDismissDisabled()
+                .background { completedSheetOverlay }
             case .abandonReason:
                 AbandonReasonSheet(
                     onSelect: { store.send(.view(.abandonReasonTapped($0))) }
@@ -127,6 +134,12 @@ public struct FocusSessionDetailView: View {
             get: { store.sheet },
             set: { if $0 == nil, store.sheet != nil { store.send(.view(.sheetDismissed)) } }
         )
+    }
+}
+
+extension FocusSessionDetailView where CompletedSheetOverlay == EmptyView {
+    public init(store: StoreOf<FocusSessionDetailFeature>) {
+        self.init(store: store) { EmptyView() }
     }
 }
 

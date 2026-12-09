@@ -427,28 +427,25 @@ struct FocusSessionDetailExtrasTests {
         #expect(received.value == FocusSessionCompletion(actualDurationSeconds: 300, kind: .timerFinished))
     }
 
-    @Test func 피드백을_누르면_시트를_닫고_부모에게_알리고_돌아오면_다시_띄운다() async {
+    @Test func 피드백을_누르면_완료_시트를_둔_채_부모에게_알리고_보내면_알려_준다() async {
         var state = pausedState(elapsed: 300)
         state.sheet = .completed
         let store = makeStore(initialState: state)
 
-        await store.send(.view(.feedbackTapped)) {
-            $0.sheet = nil
-        }
+        await store.send(.view(.feedbackTapped))
         await store.receive(\.delegate.feedbackRequested)
 
         await store.send(.feedbackEnded(sent: true)) {
-            $0.sheet = .completed
             $0.toast = "Message received! Thanks. 💌"
         }
     }
 
-    @Test func 피드백을_보내지_않고_닫으면_알림_없이_시트만_다시_띄운다() async {
-        let store = makeStore(initialState: pausedState(elapsed: 300))
+    @Test func 피드백을_보내지_않고_닫으면_완료_시트만_남는다() async {
+        var state = pausedState(elapsed: 300)
+        state.sheet = .completed
+        let store = makeStore(initialState: state)
 
-        await store.send(.feedbackEnded(sent: false)) {
-            $0.sheet = .completed
-        }
+        await store.send(.feedbackEnded(sent: false))
     }
 
     // MARK: - 리뷰와 알림 권한
