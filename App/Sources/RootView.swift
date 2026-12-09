@@ -61,16 +61,18 @@ struct RootView: View {
         .fullScreenCover(item: $store.scope(state: \.focus, action: \.focus)) { focusStore in
             Group {
                 switch focusStore.case {
-                case let .session(store):
-                    FocusSessionDetailView(store: store)
+                case let .session(sessionStore):
+                    FocusSessionDetailView(store: sessionStore) {
+                        // 완료 시트 안에서 띄워야 그 시트를 닫지 않고 위에 올라온다.
+                        Color.clear
+                            .sheet(item: $store.scope(state: \.feedback, action: \.feedback)) { store in
+                                FeedbackView(store: store)
+                                    .presentationDragIndicator(.visible)
+                            }
+                    }
                 case let .rest(store):
                     FocusRestView(store: store)
                 }
-            }
-            // 덮개 위에 띄워야 집중 화면을 가리지 않고 그 위에 올라온다.
-            .sheet(item: $store.scope(state: \.feedback, action: \.feedback)) { store in
-                FeedbackView(store: store)
-                    .presentationDragIndicator(.visible)
             }
         }
     }
