@@ -27,6 +27,17 @@ public struct FocusSession: Sendable, Equatable, Identifiable {
 }
 
 extension FocusSession {
+    /// 목표 시간을 바꿀 때 집중한 시간 위로 남겨 두는 여유(초).
+    /// 서버는 요청을 받은 시각의 집중 시간보다 짧은 목표를 거절한다.
+    public static let targetChangeHeadroomSeconds = 30
+
+    /// `elapsedSeconds`초 집중한 세션이 새로 고를 수 있는 가장 짧은 목표 시간(초)
+    public static func minimumTargetSeconds(elapsedSeconds: Int) -> Int {
+        elapsedSeconds + targetChangeHeadroomSeconds
+    }
+}
+
+extension FocusSession {
     private static let localIDPrefix = "local-"
 
     /// 서버에 닿지 못해 기기에서 만든 세션인가. 도는 동안에는 서버에 없어 알리지 않고, 끝내면 서버에 만들어 기록에 남긴다.

@@ -16,11 +16,12 @@ import WidgetShared
 public struct FocusSessionDetailFeature {
     @ObservableState
     public struct State: Equatable {
-        let session: FocusSession
+        /// 목표 시간을 바꾸면 `targetDurationSeconds`가 함께 바뀐다.
+        var session: FocusSession
         /// 앱이 꺼지기 전에 하던 세션을 이어받았다. 타이머를 돌리며 서버에 다시 시작을 알린다.
         let isRestored: Bool
         /// 목표 시간(초)
-        let totalSeconds: Int
+        var totalSeconds: Int
         var remainingSeconds: Int
         /// 돌고 있는 타이머가 0이 되는 시각. 멈춰 있으면 nil이다.
         /// 남은 시간은 틱을 세지 않고 이 시각에서 구한다. 앱이 뒤에 있다 돌아와도 어긋나지 않는다.
@@ -34,6 +35,8 @@ public struct FocusSessionDetailFeature {
         /// 그 보고가 서버 기록에 남았으면 서버가 완료로 인정했는지. 남지 않았으면 nil이다.
         /// 남았으면 완료 시트에서는 만족도를 골랐을 때만 다시 보낸다.
         var recordedAccepted: Bool?
+        /// 목표 시간을 바꾸는 요청의 응답을 기다리는 중이다. 그동안 다시 바꾸지 못한다.
+        var isChangingTarget = false
         /// 화면 아래에 잠깐 띄우는 안내. 뷰가 시간이 지나면 `toastDismissed`로 지운다.
         var toast: String?
         @Presents var alert: AlertState<Alert>?
@@ -67,6 +70,19 @@ public struct FocusSessionDetailFeature {
             totalSeconds > 0 ? Double(remainingSeconds) / Double(totalSeconds) : 0
         }
 
+        /// 목표 시간을 바꿀 수 있다. 목표 시간이 없거나 끝난 세션은 바꾸지 못한다.
+        var canChangeTarget: Bool {
+            session.targetDurationSeconds != nil && !isFinished && remainingSeconds > 0
+        }
+
+        /// 새로 고를 수 있는 가장 짧은 목표 시간(초)
+        var minimumTargetSeconds: Int {
+            FocusSession.minimumTargetSeconds(elapsedSeconds: elapsedSeconds)
+        }
+
+        /// 완주를 보고했거나 끝내는 중이다.
+        var isFinished: Bool { hasReportedTimerFinish || isEnding }
+
         /// 배경음이 들릴 수 있는 상태다. 타이머가 돌고 파일을 다 받았을 때 실제로 난다.
         var isBackgroundSoundAudible: Bool { isBackgroundSoundOn && setting.soundEnabled }
 
@@ -89,6 +105,8 @@ public struct FocusSessionDetailFeature {
         case abandonReason
         /// 배경음과 알람을 고른다.
         case soundPicker
+        /// 목표 시간을 다시 고른다.
+        case targetPicker
 
         public var id: Self { self }
     }
@@ -122,6 +140,8 @@ public struct FocusSessionDetailFeature {
             /// nil이면 "배경음 없음"을 골랐다.
             case backgroundSoundTapped(FocusSound?)
             case alarmSoundTapped(FocusSound)
+            case targetTapped
+            case targetDurationTapped(FocusDuration)
             case satisfactionTapped(FocusSatisfaction)
             /// 공유 카드를 꺼냈다.
             case shareTapped
@@ -152,6 +172,8 @@ public struct FocusSessionDetailFeature {
             case timerFinishReportResponse(Result<FocusCompletionOutcome, DomainError>)
             case completeResponse(Result<FocusCompletionOutcome, DomainError>, thenRest: Bool)
             case abandonResponse(FocusAbandonReason, Result<Void, DomainError>)
+            /// `previousSeconds`는 바꾸기 전 목표 시간이다. 실패하면 이 값으로 되돌린다.
+            case changeTargetResponse(previousSeconds: Int, Result<Void, DomainError>)
         }
 
         @CasePathable
@@ -173,6 +195,10 @@ public struct FocusSessionDetailFeature {
         static let soundPlaybackFailed = "Couldn't play that sound."
         static let soundOffInSettings = "Sound is off in Settings. Turn it on to hear this."
         static let feedbackSent = "Message received! Thanks. 💌"
+        static let targetNeedsHeadroom = "Pick a goal a bit longer than your focus so far."
+        static let targetChangeRefused = "Can't switch to that right now. Your timer hasn't changed."
+        static let targetChangeFailed = "Something went wrong. Your timer hasn't changed."
+        static let targetChangeFailedAfterFinish = "Your session wrapped up before the new goal saved."
     }
 
     /// 이 시간(초)을 넘겨 집중했으면 끝낼 때 저장을 먼저 권한다.
@@ -181,6 +207,7 @@ public struct FocusSessionDetailFeature {
     @Dependency(\.pauseFocusSessionUseCase) var pauseFocusSessionUseCase
     @Dependency(\.resumeFocusSessionUseCase) var resumeFocusSessionUseCase
     @Dependency(\.recordFocusProgressUseCase) var recordFocusProgressUseCase
+    @Dependency(\.changeFocusTargetUseCase) var changeFocusTargetUseCase
     @Dependency(\.completeFocusSessionUseCase) var completeFocusSessionUseCase
     @Dependency(\.abandonFocusSessionUseCase) var abandonFocusSessionUseCase
     @Dependency(\.observeSettingUseCase) var observeSettingUseCase
@@ -285,6 +312,14 @@ public struct FocusSessionDetailFeature {
             state.alarmSound = sound
             state.alarmSoundFile = nil
             return .merge(rememberSound(sound), fetchSoundFile(sound))
+
+        case .targetTapped:
+            guard state.canChangeTarget, !state.isChangingTarget else { return .none }
+            state.sheet = .targetPicker
+            return .none
+
+        case let .targetDurationTapped(duration):
+            return changeTarget(&state, to: duration.seconds)
 
         case let .satisfactionTapped(satisfaction):
             state.satisfaction = satisfaction
@@ -421,6 +456,27 @@ public struct FocusSessionDetailFeature {
                 await send(.delegate(.abandoned(reason)))
             }
 
+        case .changeTargetResponse(_, .success):
+            state.isChangingTarget = false
+            return .none
+
+        case let .changeTargetResponse(previousSeconds, .failure(error)):
+            state.isChangingTarget = false
+            // 끝난 세션의 타이머는 되살리지 않는다. 완주는 이미 새 목표로 보고됐다.
+            guard !state.isFinished else {
+                if error != .cancelled {
+                    state.toast = Message.targetChangeFailedAfterFinish
+                }
+                return .none
+            }
+            setTarget(&state, seconds: previousSeconds)
+            switch error {
+            case .cancelled: break
+            case .invalid: state.toast = Message.targetChangeRefused
+            default: state.toast = Message.targetChangeFailed
+            }
+            return updateWidget(state)
+
         case let .completeResponse(.failure(error), _), let .abandonResponse(_, .failure(error)):
             // 화면에 남긴다. 타이머는 멈춰 있고, 완료 버튼으로 다시 시도할 수 있다.
             state.isEnding = false
@@ -505,6 +561,49 @@ public struct FocusSessionDetailFeature {
                 _ = await pauseFocusSessionUseCase.execute(id)
             }
         )
+    }
+
+    // MARK: - 목표 시간
+
+    /// 화면을 먼저 바꾸고 서버에 알린다. 실패하면 `changeTargetResponse`에서 되돌린다.
+    private func changeTarget(_ state: inout State, to seconds: Int) -> Effect<Action> {
+        guard !state.isChangingTarget else { return .none }
+        state.sheet = nil
+        guard state.canChangeTarget, let previousSeconds = state.session.targetDurationSeconds,
+            seconds != previousSeconds
+        else { return .none }
+        // 남은 시간이 0이 되는 목표로는 바꾸지 않는다. 멈춰 있으면 완료가 뜨지 않는다.
+        guard seconds >= state.minimumTargetSeconds else {
+            state.toast = Message.targetNeedsHeadroom
+            return .none
+        }
+        let changed = AnalyticsEvent.changeFocusTime(
+            fromSeconds: previousSeconds,
+            toSeconds: seconds,
+            elapsedSeconds: state.elapsedSeconds,
+            isPaused: !state.isRunning
+        )
+        state.isChangingTarget = true
+        setTarget(&state, seconds: seconds)
+        return .merge(
+            updateWidget(state),
+            .run { [id = state.session.id] send in
+                let result = await changeFocusTargetUseCase.execute(id, seconds)
+                if case .success = result {
+                    analyticsClient.track(changed)
+                }
+                await send(.effect(.changeTargetResponse(previousSeconds: previousSeconds, result)))
+            }
+        )
+    }
+
+    /// 집중한 시간은 그대로 두고 목표 시간과 남은 시간, 끝나는 시각을 함께 옮긴다.
+    private func setTarget(_ state: inout State, seconds: Int) {
+        let delta = seconds - state.totalSeconds
+        state.session.targetDurationSeconds = seconds
+        state.totalSeconds = seconds
+        state.remainingSeconds = max(0, state.remainingSeconds + delta)
+        state.endDate = state.endDate?.addingTimeInterval(TimeInterval(delta))
     }
 
     // MARK: - 위젯

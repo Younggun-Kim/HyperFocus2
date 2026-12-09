@@ -26,6 +26,12 @@ public struct FocusSessionRepository: Sendable {
     public var resumeSession: @Sendable (_ sessionID: FocusSession.ID) async -> Result<FocusSession?, DomainError> = { _ in
         .failure(.unknown)
     }
+    /// 하고 있는 세션의 목표 시간(초)을 바꾼다. 집중한 시간보다 짧으면 서버가 거절한다.
+    public var changeSessionTarget:
+        @Sendable (
+            _ sessionID: FocusSession.ID,
+            _ targetDurationSeconds: Int
+        ) async -> Result<Void, DomainError> = { _, _ in .failure(.unknown) }
     /// 지금까지 집중한 시간(초)을 남긴다. 끝을 보고하지 못해도 이 값은 서버에 남는다.
     public var recordProgress:
         @Sendable (

@@ -23,6 +23,11 @@ public struct FocusSessionDetailView: View {
             VStack {
                 TimerRing(remainingSeconds: store.remainingSeconds, progress: store.progress)
                     .padding(.top, 86)
+                if store.canChangeTarget {
+                    TargetControl(seconds: store.totalSeconds) { store.send(.view(.targetTapped)) }
+                        .disabled(store.isChangingTarget || store.isEnding)
+                        .padding(.top, 12)
+                }
                 Spacer()
                 FocusControlBar(
                     isRunning: store.isRunning,
@@ -87,6 +92,13 @@ public struct FocusSessionDetailView: View {
                 )
                 .presentationDragIndicator(.visible)
                 .presentationDetents([.medium, .large])
+            case .targetPicker:
+                TargetPickerSheet(
+                    selectedSeconds: store.totalSeconds,
+                    minimumSeconds: store.minimumTargetSeconds,
+                    onSelect: { store.send(.view(.targetDurationTapped($0))) }
+                )
+                .presentationDragIndicator(.visible)
             }
         }
     }
@@ -132,6 +144,7 @@ public struct FocusSessionDetailView: View {
             $0.recordFocusProgressUseCase.execute = { _, _ in .success(()) }
             $0.pauseFocusSessionUseCase.execute = { _ in .success(()) }
             $0.resumeFocusSessionUseCase.execute = { _ in .success(nil) }
+            $0.changeFocusTargetUseCase.execute = { _, _ in .success(()) }
             $0.completeFocusSessionUseCase.execute = { _, _ in .success(.recorded(accepted: true)) }
             $0.abandonFocusSessionUseCase.execute = { _, _ in .success(()) }
             $0.observeSettingUseCase.execute = { AsyncStream { $0.yield(.default) } }

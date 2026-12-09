@@ -120,6 +120,19 @@ extension AnalyticsEvent {
         .session("session_resume", session, ["elapsed_time": .int(elapsedSeconds)])
     }
 
+    /// 집중 화면에서 목표 시간을 바꿨다. 서버가 받았을 때만 보낸다.
+    static func changeFocusTime(fromSeconds: Int, toSeconds: Int, elapsedSeconds: Int, isPaused: Bool) -> Self {
+        Self(
+            "change_focus_time",
+            properties: [
+                "from_seconds": .int(fromSeconds),
+                "to_seconds": .int(toSeconds),
+                "elapsed_seconds": .int(elapsedSeconds),
+                "is_paused": .bool(isPaused),
+            ]
+        )
+    }
+
     /// 세션을 하다 앱을 떠났다. 여기서 앱이 꺼지면 이것이 마지막 이벤트다.
     static func sessionBackgrounded(_ session: FocusSession, elapsedSeconds: Int) -> Self {
         .session("session_backgrounded", session, ["elapsed_time": .int(elapsedSeconds)])

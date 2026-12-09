@@ -11,6 +11,7 @@ extension DependencyValues {
         recordFocusProgressUseCase.execute = { _, _ in .success(()) }
         pauseFocusSessionUseCase.execute = { _ in .success(()) }
         resumeFocusSessionUseCase.execute = { _ in .success(nil) }
+        changeFocusTargetUseCase.execute = { _, _ in .success(()) }
         // 시간이 다 되면 알아서 보내는 완주 보고. 기록에 남지 않은 것으로 끝나 상태를 바꾸지 않는다.
         completeFocusSessionUseCase.execute = { _, _ in .failure(.cancelled) }
         observeSettingUseCase.execute = { AsyncStream { $0.finish() } }

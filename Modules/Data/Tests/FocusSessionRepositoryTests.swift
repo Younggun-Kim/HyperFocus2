@@ -74,6 +74,7 @@ struct FocusSessionRepositoryTests {
         try await repository.pauseSession(session.id).get()
         #expect(try await repository.resumeSession(session.id).get() == nil)
         try await repository.recordProgress(session.id, 60).get()
+        try await repository.changeSessionTarget(session.id, 3600).get()
         try await repository.abandonSession(session, .userAbandoned(.discarded), "rain").get()
         let milestone = await repository.fetchMilestone(session.id, 1)
 
@@ -116,6 +117,26 @@ struct FocusSessionRepositoryTests {
             ambientSound: "rain"
         )
         #expect(endpoint.request == expected)
+    }
+
+    @Test func 목표_시간을_바꾸면_세션_경로에_새_목표_시간을_PATCH로_보낸다() async throws {
+        let service = FakeAPIService(.json(#"{"success": true, "data": \#(Self.sessionJSON)}"#))
+        let repository = makeRepository(service)
+
+        try await repository.changeSessionTarget("session-1", 3600).get()
+
+        let endpoint = try #require(service.endpoints.first as? FocusAPI.ChangeTarget)
+        #expect(endpoint.path == "/api/v1/focus/session-1/target")
+        #expect(endpoint.method == .patch)
+        #expect(endpoint.request == SessionTargetRequestDTO(targetDurationSeconds: 3600))
+    }
+
+    @Test func 서버가_목표_시간을_거절하면_invalid를_돌려준다() async {
+        let repository = makeRepository(FakeAPIService(.failure(APIError.httpError(statusCode: 400, message: nil))))
+
+        await #expect(throws: DomainError.invalid(statusCode: 400)) {
+            try await repository.changeSessionTarget("session-1", 300).get()
+        }
     }
 
     @Test func 멈춤과_다시_시작은_세션_경로로_보내고_다시_시작한_세션을_Entity로_바꾼다() async throws {
